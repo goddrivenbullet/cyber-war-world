@@ -4,11 +4,15 @@
 // saves replays (+ range-schema .jsonl). Everything is simulated; nothing touches a real network.
 const http = require('http'), fs = require('fs'), path = require('path');
 const R = require('../shared/rules');
+const AI = require('../shared/ai');
 const { generateMap } = require('../shared/gen');
 const { replayOf } = require('../shared/match');
 const { framesToRange, toJsonl } = require('../shared/rangefeed');
 const WS = require('../shared/ws');
 const { ZETA_SOURCE } = require('../shared/zeta');
+const { loadScenario, newScenarioGame, checkScenarioVictory } = require('../shared/scenario');
+const { OrderSources } = require('../shared/ordersrc');
+const { validateOrders } = require('../shared/orders');
 const Mem = require('../shared/memory'), MB = require('../shared/mapbuilder');
 const { config: llmConfig, StrategyAdvisor } = require('../shared/llm');
 
@@ -21,6 +25,8 @@ let seed = +env('SEED', 1);
 const MEMDIR = env('MEMORY_DIR', path.join(DATA, 'memory'));
 const AUTO_MAP = env('AUTO_MAP', '0') === '1'; // winner of the last match designs the next fractal map
 let nextParams = null, lastBuilder = null, matchNo = 0;
+const SCENARIO = process.env.SCENARIO ? loadScenario(process.env.SCENARIO) : null;
+const SRC = new OrderSources(); // per-side order source: ai (default) | human | replay
 
 let M = null; // current match
 const clients = new Set();
@@ -29,13 +35,20 @@ const broadcast = (msg) => { const s = JSON.stringify(msg); for (const c of clie
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 function newMatch() {
-  const map = nextParams ? generateMap({ kind: 'fractal', ...nextParams }) : generateMap({ kind: CFG.kind, size: CFG.size, seed });
-  if (nextParams) seed = map.seed;
-  const st = R.newGame(map, { seed, maxTurns: CFG.maxTurns });
-  M = { id: `m${Date.now().toString(36)}-${seed}`, seed, map, st, frames: [R.frame(st, map)], orders: {}, registered: M ? M.registered : {}, phase: 'orders', done: false };
-  log(`match ${M.id} kind=${CFG.kind} size=${map.W}x${map.H} land=${map.landCount} dcs=${map.dcs.length} zeros=${ZETA_SOURCE}`);
+  let map, st;
+  if (SCENARIO) { ({ map, state: st } = newScenarioGame(SCENARIO)); }
+  else {
+    map = nextParams ? generateMap({ kind: 'fractal', ...nextParams }) : generateMap({ kind: CFG.kind, size: CFG.size, seed });
+    if (nextParams) seed = map.seed;
+    st = R.newGame(map, { seed, maxTurns: CFG.maxTurns });
+  }
+  M = { id: `m${Date.now().toString(36)}-${seed}`, seed, map, st, frames: [R.frame(st, map)], orders: {}, registered: M ? M.registered : {}, phase: 'starting', done: false };
+  log(`match ${M.id} kind=${map.kind} size=${map.W}x${map.H} land=${map.landCount} dcs=${map.dcs.length} zeros=${ZETA_SOURCE}`);
   broadcast(hello());
 }
+// Resolve a non-AI side's orders (human: waits up to HUMAN_TIMEOUT_MS then falls back to AI or hold; replay: recorded orders).
+async function collectFromSource(side, aiFallback) { return SRC.get(side, M.st, M.map, M.id, aiFallback, sleep); }
+
 const meta = () => ({ matchId: M.id, seed: M.seed, kind: M.map.kind, size: M.map.W, red: M.registered.red?.doctrine || '?', blue: M.registered.blue?.doctrine || '?', winner: M.st.winner, reason: M.st.reason, turns: M.st.turn });
 const hello = () => ({ type: 'hello', meta: meta(), map: replayOf({ map: M.map, cfg: { red: {}, blue: {} }, frames: [] }).map, frames: M.frames });
 
@@ -43,27 +56,39 @@ async function run() {
   let played = 0;
   for (;;) {
     newMatch();
-    while (!(M.registered.red && M.registered.blue)) await sleep(250);
-    log(`commanders ready: red=${M.registered.red.doctrine} blue=${M.registered.blue.doctrine}`);
+    while (!R.SIDES.every((s) => M.registered[s] || SRC.sources[s] !== 'ai')) await sleep(250); // human/replay sides need no AI commander
+    var doc = (s) => (M.registered[s] ? M.registered[s].doctrine : SRC.sources[s]);
+    log(`commanders ready: red=${doc('red')} blue=${doc('blue')}`);
     while (!M.st.winner) {
       M.orders = {}; M.phase = 'orders'; const t0 = Date.now();
-      while (!(M.orders.red && M.orders.blue) && Date.now() - t0 < CFG.orderTimeout) await sleep(20);
+      const aiSides = R.SIDES.filter((s) => SRC.sources[s] === 'ai');
+      while (!aiSides.every((s) => M.orders[s]) && Date.now() - t0 < CFG.orderTimeout) await sleep(20); // only AI commanders are awaited here
+      // Non-AI sides: human orders submitted over HTTP (validated like AI orders) or replay orders.
+      for (const s of R.SIDES) {
+        if (SRC.sources[s] === 'ai') continue;
+        const aiFallback = () => AI.decide(R.sideView(M.st, M.map, s), M.map, { doctrine: M.registered[s]?.doctrine || 'balanced' }).orders;
+        const got = await collectFromSource(s, aiFallback);
+        M.orders[s] = got.orders; if (got.from !== s) log(`T${M.st.turn} ${s} orders from ${got.from}`);
+      }
       M.phase = 'resolving';
-      R.resolveTurn(M.st, M.map, { red: M.orders.red || {}, blue: M.orders.blue || {} });
+      const clean = {};
+      for (const s of R.SIDES) clean[s] = validateOrders(M.orders[s] || {}, M.st, M.map, s).orders;
+      R.resolveTurn(M.st, M.map, clean);
+      if (!M.st.winner) { const v = checkScenarioVictory(M.st, M.map); if (v) { M.st.winner = v.winner; M.st.reason = v.reason; } }
       const f = R.frame(M.st, M.map); M.frames.push(f);
       broadcast({ type: 'frame', frame: f });
       if (M.st.turn % 10 === 0 || M.st.winner) log(`T${M.st.turn} red dc=${f.stats.red.dcs} terr=${(f.stats.red.terr * 100).toFixed(1)}% | blue dc=${f.stats.blue.dcs} terr=${(f.stats.blue.terr * 100).toFixed(1)}%`);
       await sleep(CFG.turnDelay);
     }
-    const rep = replayOf({ map: M.map, frames: M.frames, cfg: { red: M.registered.red, blue: M.registered.blue }, winner: M.st.winner, reason: M.st.reason, turns: M.st.turn }, { matchId: M.id, source: 'engine-live' });
-    const base = `match-${CFG.kind}${M.map.W}-seed${M.seed}-${M.registered.red.doctrine}-vs-${M.registered.blue.doctrine}-${Date.now().toString(36)}`;
+    const rep = replayOf({ map: M.map, frames: M.frames, cfg: { red: M.registered.red || { doctrine: SRC.sources.red }, blue: M.registered.blue || { doctrine: SRC.sources.blue } }, winner: M.st.winner, reason: M.st.reason, turns: M.st.turn }, { matchId: M.id, source: 'engine-live' });
+    const base = `match-${CFG.kind}${M.map.W}-seed${M.seed}-${doc('red')}-vs-${doc('blue')}-${Date.now().toString(36)}`;
     fs.writeFileSync(path.join(REPLAYS, base + '.json'), JSON.stringify(rep));
     fs.writeFileSync(path.join(REPLAYS, base + '.range.jsonl'), toJsonl(framesToRange(M.map, M.frames)));
     log(`MATCH OVER: winner=${M.st.winner} (${M.st.reason}) in ${M.st.turn} turns -> ${base}.json`);
     broadcast({ type: 'end', meta: meta() }); M.done = true;
     played++;
     if (!CFG.loop || (CFG.maxMatches && played >= CFG.maxMatches)) { log('engine idle (LOOP off or MAX_MATCHES reached)'); return; }
-    try { Mem.recordMatch(M.st, { red: M.registered.red.doctrine, blue: M.registered.blue.doctrine }, MEMDIR); } catch (e) { log('memory update failed: ' + e.message); }
+    try { Mem.recordMatch(M.st, { red: doc('red'), blue: doc('blue') }, MEMDIR); } catch (e) { log('memory update failed: ' + e.message); }
     matchNo++;
     if (AUTO_MAP) {
       const builder = MB.pickBuilder(M.st.winner, lastBuilder); lastBuilder = builder;
@@ -100,7 +125,9 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/orders' && req.method === 'POST') {
       const b = await body(req);
       if (!R.SIDES.includes(side) || b.matchId !== M.id || b.turn !== M.st.turn || M.phase !== 'orders') return send(res, 409, { error: 'stale' });
-      M.orders[side] = b.orders || {}; return send(res, 200, { ok: true });
+      const v = validateOrders(b.orders || {}, M.st, M.map, side);
+      if (SRC.sources[side] === 'human' || SRC.sources[side] === 'replay') SRC.pending[side] = { matchId: M.id, turn: M.st.turn, orders: v.orders };
+      M.orders[side] = v.orders; return send(res, 200, { ok: true, rejected: v.errors });
     }
     if (u.pathname === '/api/memory') {
       if (!R.SIDES.includes(side)) return send(res, 400, { error: 'side' });

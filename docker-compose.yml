@@ -21,6 +21,11 @@ services:
       DATA_DIR: /data
       MEMORY_DIR: /data/memory           # per-side learning files (red.json / blue.json)
       AUTO_MAP: ${AUTO_MAP:-0}           # 1 = last match's winner designs the next fractal map
+      SCENARIO: ${SCENARIO:-}             # optional: scenario file in scenarios/ (e.g. tiny-corridor)
+      RED_SOURCE: ${RED_SOURCE:-ai}       # ai | human | replay (order source per side)
+      BLUE_SOURCE: ${BLUE_SOURCE:-ai}
+      HUMAN_TIMEOUT_MS: ${HUMAN_TIMEOUT_MS:-60000}
+      HUMAN_FALLBACK: ${HUMAN_FALLBACK:-ai}   # ai | hold
       OLLAMA_URL: ${OLLAMA_URL:-}        # optional: LLM map suggestions (same env as the commanders)
       AI_MODEL: ${AI_MODEL:-}
     volumes: ["./data/replays:/data/replays", "./data/memory:/data/memory"]

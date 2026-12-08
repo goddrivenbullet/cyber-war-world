@@ -143,11 +143,18 @@
         ctx.fillStyle = C.text; ctx.fillText(d.name, lx, ly);
       }
     });
-    // units
-    for (const [id, side, type, t, hp] of f.units) {
-      const [x, y] = tileXY(map, L, t); const col = TEAM[side];
+    // units: group by tile+side so a stack shows one glyph with a count badge (light rendering)
+    const stacks = new Map();
+    for (const [id, side, type, t, hp] of f.units) { const k = side + ':' + t; const e = stacks.get(k) || { side, t, types: [], n: 0 }; e.types.push(type); e.n++; stacks.set(k, e); }
+    for (const e of stacks.values()) {
+      const [x, y] = tileXY(map, L, e.t); const col = TEAM[e.side];
+      const type = e.types.includes('armor') ? 'armor' : e.types.includes('inf') ? 'inf' : 'drone';
       const off = type === 'drone' ? -L.R * 0.6 : 0;
       glyph(ctx, type, x + off, y + off, L.R * (type === 'drone' ? 1.5 : 1.85), col, depth);
+      if (e.n > 1 && L.R > 4) {
+        ctx.beginPath(); ctx.arc(x + L.R * 0.75, y - L.R * 0.75, L.R * 0.55, 0, Math.PI * 2); ctx.fillStyle = '#071018'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = col; ctx.stroke();
+        ctx.fillStyle = '#E7EEF6'; ctx.font = `700 ${Math.max(8, L.R * 0.8)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(e.n), x + L.R * 0.75, y - L.R * 0.72); ctx.textBaseline = 'alphabetic';
+      }
     }
     // events
     const P = (t) => tileXY(map, L, t);

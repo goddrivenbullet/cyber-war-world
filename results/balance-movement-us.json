@@ -1,0 +1,93 @@
+{
+  "n": 30,
+  "depth": 2,
+  "kind": "us",
+  "size": 40,
+  "rows": [
+    {
+      "pair": "cyber vs cyber",
+      "games": 30,
+      "draws": 0,
+      "redWins": 14,
+      "blueWins": 16,
+      "firstPct": null,
+      "redPct": 47,
+      "avgTurns": 86,
+      "reasons": {
+        "elimination": 30
+      }
+    },
+    {
+      "pair": "cyber vs ground",
+      "games": 30,
+      "cyber_wins": 11,
+      "ground_wins": 19,
+      "draws": 0,
+      "redWins": 10,
+      "blueWins": 20,
+      "firstPct": 37,
+      "redPct": 33,
+      "avgTurns": 92,
+      "reasons": {
+        "elimination": 30
+      }
+    },
+    {
+      "pair": "cyber vs balanced",
+      "games": 30,
+      "cyber_wins": 11,
+      "balanced_wins": 19,
+      "draws": 0,
+      "redWins": 12,
+      "blueWins": 18,
+      "firstPct": 37,
+      "redPct": 40,
+      "avgTurns": 73,
+      "reasons": {
+        "elimination": 30
+      }
+    },
+    {
+      "pair": "ground vs ground",
+      "games": 30,
+      "draws": 2,
+      "redWins": 18,
+      "blueWins": 10,
+      "firstPct": null,
+      "redPct": 64,
+      "avgTurns": 112,
+      "reasons": {
+        "elimination": 28,
+        "turn cap": 2
+      }
+    },
+    {
+      "pair": "ground vs balanced",
+      "games": 30,
+      "ground_wins": 16,
+      "balanced_wins": 14,
+      "draws": 0,
+      "redWins": 17,
+      "blueWins": 13,
+      "firstPct": 53,
+      "redPct": 57,
+      "avgTurns": 81,
+      "reasons": {
+        "elimination": 30
+      }
+    },
+    {
+      "pair": "balanced vs balanced",
+      "games": 30,
+      "draws": 0,
+      "redWins": 16,
+      "blueWins": 14,
+      "firstPct": null,
+      "redPct": 53,
+      "avgTurns": 63,
+      "reasons": {
+        "elimination": 30
+      }
+    }
+  ]
+}

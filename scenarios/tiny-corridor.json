@@ -1,0 +1,32 @@
+{
+  "id": "tiny-corridor",
+  "name": "Tiny corridor (example scenario)",
+  "map": {
+    "kind": "grid",
+    "terrain": [
+      "............",
+      ".ppppfpppppp",
+      ".ppppfpppppp",
+      "............"
+    ],
+    "datacenters": [
+      { "name": "West DC", "t": 13, "owner": "red" },
+      { "name": "East DC", "t": 22, "owner": "blue" }
+    ]
+  },
+  "forces": {
+    "red":  [{ "type": "armor", "t": 14 }, { "type": "inf", "t": 13 }],
+    "blue": [{ "type": "inf", "t": 21 }, { "type": "armor", "t": 22 }]
+  },
+  "objectives": [
+    { "type": "hold", "side": "red", "tiles": [22], "byTurn": 30 }
+  ],
+  "victory": [
+    { "type": "elimination" },
+    { "type": "hold_by_turn", "side": "red", "tiles": [22], "turn": 30 }
+  ],
+  "turnLimit": 60,
+  "constraints": ["Example only: no historical content."],
+  "notes": "Minimal example showing every scenario field.",
+  "historicalOutcome": "n/a (example)"
+}

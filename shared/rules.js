@@ -1,4 +1,5 @@
 'use strict';
+const MV = require('./movement');
 // Authoritative turn rules. Pure functions over a plain JSON state, deterministic
 // for a given seed. ALL "hacking" here is a simulated game mechanic.
 const { zetaRng } = require('./zeta');
@@ -255,23 +256,36 @@ function resolveTurn(st, map, orders) {
     const spec = UNIT[unit.type];
     if (mv.to != null && mv.to !== unit.t && map.terrain[mv.to] !== '.') {
       const path = pathTo(st, map, unit, mv.to, occ) || [];
-      let mp = spec.move;
-      for (const step of path) {
-        const c = spec.ground ? TERRAIN[map.terrain[step]].cost : 1;
-        if (c > mp && mp < spec.move) break; mp -= c;
-        if (spec.ground) {
-          const o = occ.get(step);
-          if (o && o.side !== unit.side) {
-            combat(st, map, unit, o, rng);
-            if (o.hp <= 0) occ.delete(step);
-            if (o.hp <= 0 && unit.hp > 0) { occ.delete(unit.t); unit.t = step; occ.set(step, unit); claim(st, map, step, unit.side); }
-            break;
+      // Physical movement: km/day per unit type, terrain speed multipliers, hex size in km, time steps,
+      // leftover progress carried to the next turn (unit.progress).
+      const hk = MV.hexKm(map.W);
+      const mult = (tile) => (spec.ground ? MV.TERRAIN_SPEED[map.terrain[tile]] ?? 1 : 1);
+      let prog = unit.progress || 0, fresh = MV.SPEED_KMD[unit.type] * MV.daysPerTurn, released = 0;
+      let pool = prog * hk, stopped = false, attacked = false;
+      const todo = path.slice();
+      for (let sIdx = 0; sIdx < MV.STEPS_PER_TURN && !stopped && todo.length; sIdx++) {
+        const upTo = (fresh * (sIdx + 1)) / MV.STEPS_PER_TURN; pool += upTo - released; released = upTo;
+        while (todo.length) {
+          const step = todo[0];
+          const o = spec.ground ? occ.get(step) : null;
+          if (o && o.side !== unit.side) { // enemy in the way: only attack if we can reach contact this step
+            const need = hk / mult(step);
+            if (pool + 1e-9 >= need * 0.5) {
+              combat(st, map, unit, o, rng); attacked = true;
+              if (o.hp <= 0) occ.delete(step);
+              if (o.hp <= 0 && unit.hp > 0 && pool + 1e-9 >= need) { pool -= need; occ.delete(unit.t); unit.t = step; occ.set(step, unit); claim(st, map, step, unit.side); }
+            }
+            stopped = true; break;
           }
-          if (o) break;
-          occ.delete(unit.t); unit.t = step; occ.set(step, unit); claim(st, map, step, unit.side);
-        } else unit.t = step;
-        if (mp <= 0) break;
+          if (o) { stopped = true; break; } // friendly ground unit blocks
+          const need = hk / mult(step);
+          if (pool + 1e-9 >= need) {
+            pool -= need; todo.shift();
+            if (spec.ground) { occ.delete(unit.t); unit.t = step; occ.set(step, unit); claim(st, map, step, unit.side); } else unit.t = step;
+          } else break;
+        }
       }
+      unit.progress = Math.max(0, Math.min(0.999999, pool / hk));
     }
     if (!spec.ground && unit.hp > 0) { // drone strike
       const tgt = mv.strike != null ? st.units.find((x) => x.t === mv.strike && x.side !== unit.side && x.hp > 0) : null;

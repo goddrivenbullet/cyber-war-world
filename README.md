@@ -37,3 +37,10 @@ npm run balance -- --n 20 --depth 2 # fairness table
 npm test
 ```
 `npm run loop` env: `RED_DOCTRINE`, `BLUE_DOCTRINE`, `SEED`, `FIRST_MAP=fractal|us`, `LOOKAHEAD`, `MEMORY_DIR`, `OUT_DIR` (default `data/replays`), and optionally `OLLAMA_URL` + `AI_MODEL` (or `LLM_BASE_URL`). It needs no network otherwise.
+
+## Movement model (physical)
+Each turn is `TURN_DAYS` = 1 day, split into 4 time steps. Unit speeds (km/day): infantry 300, armor 450, drone 800 (operational advance rates for motorised/mechanised forces). Terrain speed multipliers: plains 1.0, forest 0.7, desert 0.8, mountain 0.4, urban 0.8. One hex = 4500 km / map width (112.5 km at width 40). Leftover movement below one hex is kept as `unit.progress` (0..1 of a hex) and added to the next turn, so slow units on big maps still advance. Code: `shared/movement.js`; tests: `test/movement.test.js`, `test/rules-movement.test.js`.
+
+## Scenarios and order sources (hooks)
+- **Scenarios**: `SCENARIO=tiny-corridor` (file in `scenarios/`, with or without `.json`) loads a data-driven scenario: map (preset `us`/`fractal` generator params or an explicit terrain grid), force placements per side, objectives, victory conditions (elimination default, plus `hold_by_turn` and `destroy_target`), turn limit, constraints and notes/historical outcome text. Format: `scenarios/SCHEMA.md`; example: `scenarios/tiny-corridor.json`; code: `shared/scenario.js`.
+- **Order sources**: `RED_SOURCE` / `BLUE_SOURCE` = `ai` (default) | `human` | `replay`. A human side submits orders with `POST /api/orders?side=red` (`{matchId, turn, orders}`) using the same order schema as the AI and the same validator (`shared/orders.js`), so it gets no extra powers. The engine waits up to `HUMAN_TIMEOUT_MS` (default 60000) and then falls back to the AI (`HUMAN_FALLBACK=ai`) or does nothing (`HUMAN_FALLBACK=hold`). Replay orders: `REPLAY_ORDERS_FILE`. Code: `shared/ordersrc.js`; test helper: `tools/scripted-human.js`.
