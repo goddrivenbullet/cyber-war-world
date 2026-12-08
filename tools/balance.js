@@ -27,10 +27,13 @@ if (isMainThread) {
       const red = g.filter((r) => r.winner === 'red').length, blue = g.filter((r) => r.winner === 'blue').length;
       const dec = g.length - dr;
       rows.push({ pair: `${a} vs ${b}`, games: g.length, [`${a}_wins`]: aw, [`${b}_wins`]: a === b ? undefined : bw, draws: dr, redWins: red, blueWins: blue,
-        firstPct: a === b ? null : +(100 * aw / Math.max(1, dec)).toFixed(0), redPct: +(100 * red / Math.max(1, dec)).toFixed(0), avgTurns: +(g.reduce((x, r) => x + r.turns, 0) / g.length).toFixed(0), reasons: g.reduce((o, r) => ((o[r.reason] = (o[r.reason] || 0) + 1), o), {}) });
+        firstPct: a === b ? null : +(100 * aw / Math.max(1, dec)).toFixed(0), redPct: +(100 * red / Math.max(1, dec)).toFixed(0), avgTurns: +(g.reduce((x, r) => x + r.turns, 0) / g.length).toFixed(0), reasons: g.reduce((o, r) => ((o[r.reason] = (o[r.reason] || 0) + 1), o), {}),
+        elimPct: +(100 * g.filter((r) => /^elimination/.test(r.reason)).length / g.length).toFixed(0), breakerPct: +(100 * g.filter((r) => r.brk > 0).length / g.length).toFixed(0), msPerTurn: +(g.reduce((x, r) => x + r.ms, 0) / Math.max(1, g.reduce((x, r) => x + r.turns, 0))).toFixed(1) });
     }
-    for (const r of rows) console.log(`${r.pair.padEnd(20)} n=${r.games}  ${r.firstPct == null ? 'mirror ' : r.pair.split(' ')[0] + ' ' + r.firstPct + '%'}  red-side ${r.redPct}%  draws ${r.draws}  avgT ${r.avgTurns}  ${JSON.stringify(r.reasons)}`);
-    console.log(`(${((Date.now() - t0) / 1000).toFixed(0)}s)`);
+    for (const r of rows) console.log(`${r.pair.padEnd(20)} n=${r.games}  ${r.firstPct == null ? 'mirror ' : r.pair.split(' ')[0] + ' ' + r.firstPct + '%'}  red-side ${r.redPct}%  draws ${r.draws}  elim ${r.elimPct}%  breaker ${r.breakerPct}%  avgT ${r.avgTurns}  ${r.msPerTurn}ms/turn  ${JSON.stringify(r.reasons)}`);
+    const all = res; const tot = { games: all.length, elimPct: +(100 * all.filter((r) => /^elimination/.test(r.reason)).length / all.length).toFixed(1), breakerPct: +(100 * all.filter((r) => r.brk > 0).length / all.length).toFixed(1), avgTurns: +(all.reduce((x, r) => x + r.turns, 0) / all.length).toFixed(0), anomalies: all.filter((r) => /anomaly/.test(r.reason)).length };
+    console.log(`ALL n=${tot.games}  elimination ${tot.elimPct}%  breaker activated in ${tot.breakerPct}%  avg turns ${tot.avgTurns}  anomalies ${tot.anomalies}`);
+    console.log(`(${((Date.now() - t0) / 1000).toFixed(0)}s)`); rows.push({ total: tot });
     if (args.out) require('fs').writeFileSync(args.out, JSON.stringify({ n: N, depth, kind, size, rows }, null, 2));
     process.exit(0);
   }
@@ -39,7 +42,7 @@ if (isMainThread) {
   if (workerData.doctrines) for (const [k, v] of Object.entries(workerData.doctrines)) Object.assign(AI.DOCTRINES[k], v);
   parentPort.on('message', (j) => {
     const red = j.swap ? j.b : j.a, blue = j.swap ? j.a : j.b;
-    const r = runMatch({ kind: workerData.kind, size: workerData.size, seed: j.seed, red, blue, depth: workerData.depth, record: false });
-    parentPort.postMessage({ a: j.a, b: j.b, red, blue, winner: r.winner, winDoc: r.winner === 'red' ? red : r.winner === 'blue' ? blue : 'draw', reason: r.reason, turns: r.turns });
+    const t0 = Date.now(); const r = runMatch({ kind: workerData.kind, size: workerData.size, seed: j.seed, red, blue, depth: workerData.depth, record: false }); r.ms = Date.now() - t0;
+    parentPort.postMessage({ a: j.a, b: j.b, red, blue, winner: r.winner, winDoc: r.winner === 'red' ? red : r.winner === 'blue' ? blue : 'draw', reason: r.reason, turns: r.turns, brk: r.state.brk ? r.state.brk.activations : 0, brkTurns: r.state.brk ? r.state.brk.activeTurns : 0, ms: r.ms, designs: r.designs || null });
   });
 }

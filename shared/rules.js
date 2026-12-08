@@ -5,6 +5,7 @@ const MV = require('./movement');
 const { zetaRng } = require('./zeta');
 const { prepareMap } = require('./gen');
 const { dist } = require('./hex');
+const BK = require('./breaker');
 
 const SIDES = ['red', 'blue'];
 const SIDE_ID = { red: 1, blue: 2 };
@@ -17,15 +18,16 @@ const UNIT = {
 const TERRAIN = { p: { def: 1, cost: 1 }, f: { def: 1.25, cost: 1 }, m: { def: 1.5, cost: 2 }, d: { def: 0.9, cost: 1 }, u: { def: 1.4, cost: 1 } };
 const DC_FW = 20, DC_FW_STEP = 10, IDS_MAX = 3;
 // Win only by TOTAL ELIMINATION (no units, no datacenters; this world has no separate cities).
-// Safeguards: hard turn cap and a stalemate rule, both ending in a draw.
-const RULES = { maxTurns: 400, stalemateTurns: 40, missileEvery: 4, missileCap: 3, botBase: 4, botSqrt: 2.5, botCap: 14 };
+// No turn-limit draws: stalls are broken by the staged stalemate-breaker (shared/breaker.js).
+// maxTurns is only an anti-infinite-loop ceiling (TURN_CEILING, default 5000) that logs an anomaly.
+const RULES = { maxTurns: BK.CEILING, breaker: BK.BRK, missileEvery: 4, missileCap: 3, botBase: 4, botSqrt: 2.5, botCap: 14 };
 
 function newGame(map, opts = {}) {
   prepareMap(map);
   const owner = new Array(map.W * map.H).fill(0);
   for (const s of SIDES) for (const r of map.homeRegions[s]) for (const t of map._prep.regionTiles[r] || []) owner[t] = SIDE_ID[s];
   const st = {
-    seed: (opts.seed ?? map.seed) >>> 0, turn: 0, maxTurns: opts.maxTurns || RULES.maxTurns,
+    seed: (opts.seed ?? map.seed) >>> 0, turn: 0, maxTurns: opts.maxTurns || RULES.maxTurns, prog: 0,
     owner, units: [], nextId: 1, winner: null, reason: null, lastAct: 0, act: 0, lost: { red: { hack: 0, seize: 0 }, blue: { hack: 0, seize: 0 } },
     dcs: map.dcs.map((d) => { const fw = d.home ? DC_FW : d.capital ? 20 : 12; return { owner: d.home ? SIDE_ID[d.home] : 0, fw, fwMax: fw + (d.capital ? 10 : 0), ids: (d.home ? 1 : 0) + (d.capital ? 1 : 0), blackout: 0 }; }),
     sides: {}, events: [], log: [],
@@ -47,6 +49,7 @@ function newGame(map, opts = {}) {
     const roster = ['armor', 'inf', 'inf', 'armor', 'inf', 'drone', 'inf'];
     roster.forEach((type, k) => { const t = freeTileNear(st, map, map.dcs[homes[k % homes.length]].t, s); if (t >= 0) spawn(st, s, type, t); });
   }
+  BK.initBreaker(st, map, { red: territory(st, 'red'), blue: territory(st, 'blue') });
   return st;
 }
 
@@ -99,7 +102,7 @@ function visibility(st, map, side) {
 function sideView(st, map, side) {
   const vis = visibility(st, map, side);
   return {
-    side, turn: st.turn, maxTurns: st.maxTurns, seed: st.seed, owner: st.owner.slice(), winner: st.winner,
+    side, turn: st.turn, maxTurns: st.maxTurns, seed: st.seed, owner: st.owner.slice(), winner: st.winner, breaker: st.brk ? { ...st.brk, terr: { ...st.brk.terr } } : null, prog: st.prog || 0,
     units: st.units.filter((u) => u.hp > 0 && (u.side === side || vis[u.t])).map((u) => ({ ...u })),
     dcs: st.dcs.map((d, i) => (d.owner === SIDE_ID[side] || vis[map.dcs[i].t] ? { ...d } : { owner: d.owner, fw: null, fwMax: null, ids: null, blackout: 0 })),
     me: { ...st.sides[side], bots: botCapacity(st, side) },
@@ -109,7 +112,7 @@ function sideView(st, map, side) {
 }
 // Turn a side view back into a (belief) state the rules can simulate.
 function stateFromView(view) {
-  const st = { seed: view.seed, turn: view.turn, maxTurns: view.maxTurns, owner: view.owner.slice(), units: view.units.map((u) => ({ ...u })),
+  const st = { seed: view.seed, turn: view.turn, maxTurns: view.maxTurns, prog: view.prog || 0, brk: view.breaker ? { ...view.breaker, terr: { ...view.breaker.terr } } : null, owner: view.owner.slice(), units: view.units.map((u) => ({ ...u })),
     nextId: 1e6, winner: null, reason: null, events: [], log: [], sides: {}, lastAct: view.turn, act: 0, lost: { red: { hack: 0, seize: 0 }, blue: { hack: 0, seize: 0 } },
     dcs: view.dcs.map((d) => ({ owner: d.owner, fw: d.fw ?? 15, fwMax: d.fwMax ?? 20, ids: d.ids ?? 1, blackout: d.blackout || 0 })) };
   st.sides[view.side] = { ...view.me };
@@ -119,7 +122,7 @@ function stateFromView(view) {
 }
 function actCount(st) { return st.sides.red.kills + st.sides.blue.kills + st.sides.red.losses + st.sides.blue.losses + (st.lost.red.hack + st.lost.red.seize + st.lost.blue.hack + st.lost.blue.seize); }
 function clone(st) {
-  return { ...st, lost: { red: { ...st.lost.red }, blue: { ...st.lost.blue } }, owner: st.owner.slice(), units: st.units.map((u) => ({ ...u })), dcs: st.dcs.map((d) => ({ ...d })),
+  return { ...st, brk: st.brk ? { ...st.brk, terr: { ...st.brk.terr } } : null, lost: { red: { ...st.lost.red }, blue: { ...st.lost.blue } }, owner: st.owner.slice(), units: st.units.map((u) => ({ ...u })), dcs: st.dcs.map((d) => ({ ...d })),
     sides: { red: { ...st.sides.red }, blue: { ...st.sides.blue } }, events: [], log: [] };
 }
 
@@ -154,14 +157,14 @@ function combat(st, map, att, def, rng) {
   const counter = pw(def) * 0.7 * (0.85 + rng() * 0.3);
   def.hp -= dmg; att.hp -= counter;
   st.events.push({ k: 'battle', t: def.t, from: att.t, side: att.side });
-  for (const u of [def, att]) if (u.hp <= 0) { st.sides[u.side].losses++; st.sides[OTHER[u.side]].kills++; }
+  for (const u of [def, att]) if (u.hp <= 0) { st.sides[u.side].losses++; st.sides[OTHER[u.side]].kills++; st.prog = (st.prog || 0) + 1; }
 }
 
 function claim(st, map, t, side) {
   st.owner[t] = SIDE_ID[side];
   const i = map._prep.dcAt.get(t);
   if (i !== undefined && st.dcs[i].owner !== SIDE_ID[side]) {
-    const d = st.dcs[i]; if (d.owner) st.lost[OTHER[side]].seize++; d.owner = SIDE_ID[side]; d.fw = Math.ceil(d.fwMax / 2); d.blackout = 0;
+    const d = st.dcs[i]; if (d.owner) st.lost[OTHER[side]].seize++; st.prog = (st.prog || 0) + 1; d.owner = SIDE_ID[side]; d.fw = Math.ceil(d.fwMax / 2); d.blackout = 0;
     st.events.push({ k: 'capture', dc: i, side });
     st.log.push(`${side.toUpperCase()} army seizes ${map.dcs[i].name}`);
   }
@@ -172,8 +175,10 @@ function resolveTurn(st, map, orders) {
   prepareMap(map);
   if (st.winner) return st;
   st.turn++; st.events = []; st.log = [];
+  const before = { red: strength(st, 'red'), blue: strength(st, 'blue') };
   const rng = zetaRng(st.seed, 1000 + st.turn);
   const O = { red: orders.red || {}, blue: orders.blue || {} };
+  if (st.brk && st.brk.level >= BK.BRK.forceLevel) for (const s of SIDES) O[s] = BK.forcedMoves(st, map, s, O[s], (u) => nearestEnemyTile(st, map, u));
   st._supply = { red: supplyMap(st, map, 'red'), blue: supplyMap(st, map, 'blue') };
 
   // 1) Cyber phase (simultaneous). Bots = compute capacity from owned datacenters.
@@ -208,7 +213,7 @@ function resolveTurn(st, map, orders) {
         const guard = groundAt(st, map.dcs[h.dc].t);
         if (guard && guard.side !== s) { d.blackout = 2; d.fw = 3; st.log.push(`${s.toUpperCase()} hackers black out ${map.dcs[h.dc].name} (troops hold the building)`); }
         else {
-          const prevOwner = d.owner; if (prevOwner) st.lost[foe].hack++;
+          const prevOwner = d.owner; if (prevOwner) st.lost[foe].hack++; st.prog = (st.prog || 0) + 1;
           d.owner = SIDE_ID[s]; d.fw = Math.ceil(d.fwMax * 0.4); d.blackout = 0; ok = true;
           st.owner[map.dcs[h.dc].t] = SIDE_ID[s];
           st.events.push({ k: 'flip', dc: h.dc, side: s });
@@ -234,7 +239,7 @@ function resolveTurn(st, map, orders) {
     st.sides[s].missiles--;
     const target = groundAt(st, m.t) || st.units.find((u) => u.t === m.t && u.hp > 0);
     const i = map._prep.dcAt.get(m.t);
-    if (target && target.side !== s) { target.hp -= 7; if (target.hp <= 0) { st.sides[target.side].losses++; st.sides[s].kills++; } }
+    if (target && target.side !== s) { target.hp -= 7; if (target.hp <= 0) { st.sides[target.side].losses++; st.sides[s].kills++; st.prog = (st.prog || 0) + 1; } }
     else if (i !== undefined && st.dcs[i].owner !== SIDE_ID[s]) { st.dcs[i].fw = Math.max(0, st.dcs[i].fw - 8); }
     const from = nearestOwnDc(st, map, s, m.t);
     st.events.push({ k: 'missile', from: from != null ? map.dcs[from].t : m.t, t: m.t, side: s });
@@ -291,7 +296,7 @@ function resolveTurn(st, map, orders) {
       const tgt = mv.strike != null ? st.units.find((x) => x.t === mv.strike && x.side !== unit.side && x.hp > 0) : null;
       if (tgt && dist(map.W, unit.t, tgt.t) <= spec.range) {
         tgt.hp -= spec.atk * (0.8 + rng() * 0.4);
-        if (tgt.hp <= 0) { st.sides[tgt.side].losses++; st.sides[unit.side].kills++; occ.delete(tgt.t); }
+        if (tgt.hp <= 0) { st.sides[tgt.side].losses++; st.sides[unit.side].kills++; st.prog = (st.prog || 0) + 1; occ.delete(tgt.t); }
         // Air defence around enemy datacenters (IDS-linked SAM sites).
         const near = map.dcs.findIndex((d, i) => st.dcs[i].owner === SIDE_ID[tgt.side] && dist(map.W, d.t, tgt.t) <= 2);
         if (near >= 0) unit.hp -= 1 + st.dcs[near].ids;
@@ -337,6 +342,24 @@ function resolveTurn(st, map, orders) {
     side.credits -= spec.cost; spawn(st, s, b.type, t);
   } }
 
+  // Stalemate-breaker bookkeeping (progress = combat kills, captures, territory swing).
+  if (st.brk) BK.updateProgress(st, map, st.prog || 0, { red: territory(st, 'red'), blue: territory(st, 'blue') });
+  const L = st.brk ? st.brk.level : 0;
+  if (L) {
+    const B = BK.BRK;
+    for (const u of st.units) { u.hp -= B.attrition * L; if (!BK.inZone(st, map, u.t)) u.hp -= B.zoneOutsideDmg * L; }
+    st.dcs.forEach((d, i) => {
+      if (!d.owner || BK.inZone(st, map, map.dcs[i].t)) return;
+      d.fw -= 2 * L;
+      if (d.fw <= 0) { const g = groundAt(st, map.dcs[i].t); if (!g || SIDE_ID[g.side] !== d.owner) { st.log.push(`${map.dcs[i].name} collapses outside the safe zone`); st.events.push({ k: 'collapse', dc: i }); d.owner = 0; d.fw = 5; st.owner[map.dcs[i].t] = 0; } else d.fw = 0; }
+    });
+    for (const s of SIDES) {
+      const side = st.sides[s]; side.credits = Math.floor(side.credits * (1 - Math.min(0.8, B.decay * L)));
+      const mine = st.units.filter((u) => u.side === s); if (!mine.length) continue;
+      const due = mine.length * 0.2 * (1 + B.upkeepRise * L), paid = Math.min(side.credits, Math.floor(due));
+      side.credits -= paid; const short = due - paid; if (short > 0) for (const u of mine) u.hp -= short / mine.length;
+    }
+  }
   // 5) Upkeep: supply, attrition, income, timers.
   for (const s of SIDES) {
     const sup = supplyMap(st, map, s), side = st.sides[s];
@@ -355,7 +378,7 @@ function resolveTurn(st, map, orders) {
   st.units = st.units.filter((u) => u.hp > 0);
   for (const d of st.dcs) { d.blackout = Math.max(0, d.blackout - 1); if (d.owner) d.fw = Math.min(d.fwMax, d.fw + 1); }
   delete st._supply;
-  checkWin(st, map);
+  checkWin(st, map, before);
   return st;
 }
 
@@ -369,15 +392,25 @@ function score(st, map, side) {
   return 0.5 * (dcCount(st, side) / map.dcs.length) + 0.5 * (territory(st, side) / map.landCount);
 }
 function alive(st, side) { return dcCount(st, side) > 0 || st.units.some((u) => u.side === side && u.hp > 0); }
-function checkWin(st, map) {
+function strength(st, s) { return st.units.reduce((a, u) => a + (u.side === s ? Math.max(0, u.hp) : 0), 0) + 10 * dcCount(st, s); }
+function checkWin(st, map, before) {
   for (const s of SIDES) {
     if (!alive(st, OTHER[s]) && alive(st, s)) { st.winner = s; st.reason = 'elimination'; return; }
   }
-  if (!alive(st, 'red') && !alive(st, 'blue')) { st.winner = 'draw'; st.reason = 'mutual elimination'; return; }
-  const act = actCount(st);
-  if (act !== st.act) { st.act = act; st.lastAct = st.turn; }
-  if (st.turn - st.lastAct >= RULES.stalemateTurns) { st.winner = 'draw'; st.reason = 'stalemate'; return; }
-  if (st.turn >= st.maxTurns) { st.winner = 'draw'; st.reason = 'turn cap'; }
+  if (!alive(st, 'red') && !alive(st, 'blue')) { // sudden death: whoever was stronger at the start of the turn; ties by the seeded coin
+    const r = before ? before.red : 0, b = before ? before.blue : 0;
+    st.winner = r > b ? 'red' : b > r ? 'blue' : (zetaRng(st.seed, 99991 + st.turn)() < 0.5 ? 'red' : 'blue'); st.reason = 'elimination (sudden death)'; return;
+  }
+  if (st.turn >= st.maxTurns) { // anti-infinite-loop ceiling: should never happen in a real match
+    st.winner = 'draw'; st.reason = 'ceiling (anomaly)'; st.anomaly = true;
+    if (!st._quietCeiling) console.error(`[anomaly] turn ceiling ${st.maxTurns} reached (seed ${st.seed}); this is a bug or a degenerate setup`);
+  }
+}
+function nearestEnemyTile(st, map, u) {
+  let best = null, bd = 1e9;
+  for (const e of st.units) if (e.side !== u.side && e.hp > 0) { const d = dist(map.W, u.t, e.t); if (d < bd) { bd = d; best = e.t; } }
+  map.dcs.forEach((d, i) => { if (st.dcs[i].owner === SIDE_ID[OTHER[u.side]]) { const k = dist(map.W, u.t, d.t); if (k < bd) { bd = k; best = d.t; } } });
+  return best;
 }
 
 function stats(st, map) {
@@ -389,7 +422,8 @@ function stats(st, map) {
 // Compact frame for viewers / replays.
 function frame(st, map) {
   return { turn: st.turn, owner: st.owner.join(''), units: st.units.map((u) => [u.id, u.side === 'red' ? 1 : 2, u.type, u.t, Math.round(u.hp * 10) / 10]),
-    dcs: st.dcs.map((d) => [d.owner, d.fw, d.fwMax, d.ids, d.blackout]), stats: stats(st, map), events: st.events, log: st.log, winner: st.winner, reason: st.reason };
+    dcs: st.dcs.map((d) => [d.owner, d.fw, d.fwMax, d.ids, d.blackout]), stats: stats(st, map), events: st.events, log: st.log, winner: st.winner, reason: st.reason,
+    brk: st.brk && st.brk.level ? [st.brk.level, map._prep.zoneC, st.brk.zoneR] : 0 };
 }
 
 module.exports = { RULES, actCount, alive, SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,

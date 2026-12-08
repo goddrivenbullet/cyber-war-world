@@ -15,7 +15,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((a, x, i, arr) => (
 async function main() {
   const seed = +(args.seed ?? 1), kind = args.kind || 'us';
   const map = generateMap({ kind, size: +(args.size || 40), seed });
-  const st = R.newGame(map, { seed, maxTurns: +(args.maxTurns || 90) });
+  const st = R.newGame(map, { seed, maxTurns: +(args.maxTurns || 5000) });
   const cfg = { red: { doctrine: args.red || 'cyber', depth: +(args.depth ?? 2) }, blue: { doctrine: args.blue || 'ground', depth: +(args.depth ?? 2) } };
   const llmSides = (args.llm || '').split(',').filter(Boolean);
   const advisors = {}; const llmLog = [];

@@ -15,7 +15,7 @@ A scenario is one JSON file in `scenarios/`, loaded with `SCENARIO=<file>` (path
 | `forces.red`, `forces.blue` | `[{type,t,hp?}]` | units from the roster: `inf`, `armor`, `drone` |
 | `objectives` | `[{type: hold\|destroy, side, tiles?, dc?, byTurn?}]` | informational goals |
 | `victory` | `[{type: elimination\|hold_by_turn\|destroy_target, ...}]` | default `elimination` (enemy has no units and no datacenters) |
-| `turnLimit` | int | hard cap; reaching it is a draw (`turn cap`) |
+| `turnLimit` | int | optional anti-infinite-loop ceiling (default 5000); hitting it logs an anomaly. There are no turn-limit draws |
 | `constraints` | string[] | rules/notes for this scenario |
 | `notes`, `historicalOutcome` | string | free text; historical outcome for comparison |
 
@@ -45,5 +45,5 @@ no hacking your own datacenter, land tiles only, bounded counts. Invalid entries
 
 Victory details: `hold_by_turn` is checked after every turn; the side wins on the first turn `<= N` on which it
 owns all listed tiles (a `dc` index may be given instead of `tiles`). `destroy_target` (`{side, dc}`) wins for `side`
-once that datacenter changes hands from whoever held it at the start. Elimination is always checked first; the
-turn limit (scenario `turnLimit`, else 400) and the 40-turn stalemate rule still end the match in a draw.
+once that datacenter changes hands from whoever held it at the start. Elimination is always checked first. There are
+no turn-limit or stalemate draws: the same staged stalemate-breaker as normal matches applies (`BREAKER_TURNS`).

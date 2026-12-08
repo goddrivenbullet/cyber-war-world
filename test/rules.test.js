@@ -74,13 +74,6 @@ test('win only by total elimination (no units, no datacenters)', () => {
   R.checkWin(st, map);
   assert.equal(st.winner, 'red'); assert.equal(st.reason, 'elimination');
 });
-test('hard turn cap and stalemate both end in a draw', () => {
-  let st = R.newGame(map, { seed: 1, maxTurns: 5 }); st.turn = 5; st.lastAct = 5; R.checkWin(st, map);
-  assert.equal(st.winner, 'draw'); assert.equal(st.reason, 'turn cap');
-  st = R.newGame(map, { seed: 1 }); st.turn = R.RULES.stalemateTurns; R.checkWin(st, map);
-  assert.equal(st.winner, 'draw'); assert.equal(st.reason, 'stalemate');
-  assert.equal(R.RULES.maxTurns, 400);
-});
 test('bot capacity has diminishing returns and a hard cap', () => {
   const st = R.newGame(map, { seed: 1 }); st.dcs.forEach((d) => { d.owner = 1; d.blackout = 0; });
   assert.equal(R.botCapacity(st, 'red'), R.RULES.botCap);

@@ -15,7 +15,8 @@ services:
       SEED: ${SEED:-1}
       MAP_KIND: ${MAP_KIND:-us}          # us | fractal
       MAP_SIZE: ${MAP_SIZE:-40}          # columns; 40 = small start, try 80 / 120 / 200
-      MAX_TURNS: ${MAX_TURNS:-400}
+      TURN_CEILING: ${TURN_CEILING:-5000}     # anti-infinite-loop ceiling only (logs an anomaly); there is no turn-limit draw
+      BREAKER_TURNS: ${BREAKER_TURNS:-25}     # turns without progress before the stalemate-breaker starts
       TURN_DELAY_MS: ${TURN_DELAY_MS:-700}
       LOOP: ${LOOP:-1}                   # 1 = start a new match (seed+1) after each one
       DATA_DIR: /data

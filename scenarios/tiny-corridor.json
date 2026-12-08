@@ -25,7 +25,6 @@
     { "type": "elimination" },
     { "type": "hold_by_turn", "side": "red", "tiles": [22], "turn": 30 }
   ],
-  "turnLimit": 60,
   "constraints": ["Example only: no historical content."],
   "notes": "Minimal example showing every scenario field.",
   "historicalOutcome": "n/a (example)"

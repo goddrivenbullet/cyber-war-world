@@ -24,7 +24,7 @@ function validateScenario(sc) {
   }
   for (const o of sc.objectives || []) if (!['hold', 'destroy'].includes(o.type)) errors.push(`objective type must be hold | destroy`);
   for (const v of sc.victory || []) if (!['elimination', 'hold_by_turn', 'destroy_target'].includes(v.type)) errors.push(`victory type ${v.type} unknown`);
-  if (sc.turnLimit != null && !(Number.isInteger(sc.turnLimit) && sc.turnLimit > 0)) errors.push('turnLimit must be a positive integer');
+  if (sc.turnLimit != null && !(Number.isInteger(sc.turnLimit) && sc.turnLimit > 0)) errors.push('turnLimit must be a positive integer (anti-loop ceiling only)');
   return errors;
 }
 

@@ -14,7 +14,7 @@ test('scenario loader: tiny-corridor example loads, validates and builds a game'
   assert.strictEqual(state.units.filter((u) => u.side === 'red').length, 2);
   assert.strictEqual(state.units.filter((u) => u.side === 'blue').length, 2);
   assert.deepStrictEqual(state.dcs.map((d) => d.owner), [1, 2]);
-  assert.strictEqual(state.maxTurns, 60);
+  assert.strictEqual(state.maxTurns, 5000); // no turn limit: only the anti-loop ceiling
   assert.strictEqual(state.scenario.id, 'tiny-corridor');
 });
 

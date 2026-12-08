@@ -188,7 +188,10 @@ function decide(view, map, cfg = {}) {
     if (hint.cyberBias === 'hack' && D0.offense < 0.5) delete hint.cyberBias;
   }
   const belief = R.stateFromView(view);
-  const res = decideCore(belief, map, side, D0, depth, width, hint, cfg.opponentModel || 'balanced');
+  // Stalemate-breaker forced engagement: identical for every doctrine (all-out offence, no upgrades).
+  let D1 = D0;
+  if (view.breaker && view.breaker.level >= R.RULES.breaker.forceLevel) D1 = { ...D0, offense: 0.95, upgrades: 0 };
+  const res = decideCore(belief, map, side, D1, depth, width, hint, cfg.opponentModel || 'balanced');
   res.doctrine = D0.name; res.hinted = !!hint;
   return res;
 }

@@ -19,7 +19,7 @@ const { config: llmConfig, StrategyAdvisor } = require('../shared/llm');
 const env = (k, d) => process.env[k] ?? d;
 const PORT = +env('PORT', 8080), DATA = env('DATA_DIR', path.join(__dirname, '..', 'data'));
 const REPLAYS = path.join(DATA, 'replays'); fs.mkdirSync(REPLAYS, { recursive: true });
-const CFG = { kind: env('MAP_KIND', 'us'), size: +env('MAP_SIZE', 40), maxTurns: +env('MAX_TURNS', 400), orderTimeout: +env('ORDER_TIMEOUT_MS', 10000),
+const CFG = { kind: env('MAP_KIND', 'us'), size: +env('MAP_SIZE', 40), maxTurns: +env('TURN_CEILING', 5000), orderTimeout: +env('ORDER_TIMEOUT_MS', 10000),
   turnDelay: +env('TURN_DELAY_MS', 700), loop: env('LOOP', '1') === '1', loopPause: +env('LOOP_PAUSE_MS', 20000), maxMatches: +env('MAX_MATCHES', 0) };
 let seed = +env('SEED', 1);
 const MEMDIR = env('MEMORY_DIR', path.join(DATA, 'memory'));
