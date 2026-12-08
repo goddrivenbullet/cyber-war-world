@@ -3,9 +3,12 @@
 // usage: node tools/build-site.js [replay.json ...]   (defaults to replays in data/replays)
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'site-out'), PUB = path.join(ROOT, 'viewer/public');
+fs.rmSync(path.join(OUT, 'matches'), { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'matches'), { recursive: true });
 fs.mkdirSync(path.join(OUT, 'feeds'), { recursive: true });
 for (const f of ['index.html', 'style.css', 'app.js', 'render.js', 'range.js', 'logo.jpg']) fs.copyFileSync(path.join(PUB, f), path.join(OUT, f));
+// Cache-busting: SITE_VERSION=N rewrites every ?v=N in index.html so browsers refetch scripts.
+if (process.env.SITE_VERSION) { const f = path.join(OUT, 'index.html'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\?v=\d+/g, '?v=' + process.env.SITE_VERSION)); }
 fs.writeFileSync(path.join(OUT, 'config.js'), "window.CW_CONFIG = { live: false, matchesIndex: 'matches/index.json' };\n");
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 let files = process.argv.slice(2);

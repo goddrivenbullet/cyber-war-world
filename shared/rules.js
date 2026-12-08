@@ -317,7 +317,7 @@ function resolveTurn(st, map, orders) {
     if (b.upgrade === 'ids') { if (d.ids < IDS_MAX && side.credits >= 5) { side.credits -= 5; d.ids++; } continue; }
     if (b.upgrade === 'firewall') { if (side.credits >= 4 && d.fwMax < 40) { side.credits -= 4; d.fwMax += DC_FW_STEP; d.fw = d.fwMax; } continue; }
     const spec = UNIT[b.type]; if (!spec || side.credits < spec.cost) continue;
-    const t = spec.ground ? freeTileNear(st, map, map.dcs[b.dc].t, s) : map.dcs[b.dc].t;
+    const t = freeTileNear(st, map, map.dcs[b.dc].t, s);
     if (t < 0) continue;
     if (spec.ground) occ.set(t, null);
     side.credits -= spec.cost; spawn(st, s, b.type, t);
