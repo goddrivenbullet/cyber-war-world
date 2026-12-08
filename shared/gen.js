@@ -41,7 +41,14 @@ function generateMap(opts = {}) {
   const kind = opts.kind || 'us';
   const size = Math.max(16, Math.min(400, opts.size | 0 || DEFAULT_SIZE));
   const seed = (opts.seed ?? 1) >>> 0;
-  return kind === 'fractal' ? genFractal(size, seed, opts) : genUS(size, seed);
+  if (kind !== 'fractal') return genUS(size, seed);
+  const clampN = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : d);
+  // Tunable fractal parameters (AI map builders pick these; all clamped, defaults reproduce the original maps).
+  const params = { landRatio: clampN(opts.landRatio, 0.35, 0.75, 0.5), roughness: clampN(opts.roughness, 0.3, 1.6, 1), zetaOffset: Math.floor(clampN(opts.zetaOffset, 0, 900, 0)),
+    dcCount: opts.dcCount ? Math.floor(clampN(opts.dcCount, 5, 61, 9)) : 0 };
+  const m = genFractal(size, seed, { ...opts, dcCount: params.dcCount, params });
+  m.params = { size, seed, ...params, dcCount: m.dcs.length };
+  return m;
 }
 
 function genUS(W, seed) {
@@ -91,16 +98,18 @@ function genUS(W, seed) {
 }
 
 function genFractal(W, seed, opts) {
+  const P = opts.params || { landRatio: 0.5, roughness: 1, zetaOffset: 0 };
   const H = Math.round(W * 0.62);
   const rng = zetaRng(seed, 1);
-  const noise = zetaNoise(seed, Math.min(100, 20 + Math.round(W / 3)));
-  const rough = zetaNoise(seed + 9973, 40);
+  const zs = P.zetaOffset * 131;
+  const noise = zetaNoise(seed + zs, Math.min(100, 20 + Math.round(W / 3)));
+  const rough = zetaNoise(seed + 9973 + zs, 40);
   let land = [];
   const pxW = W + 0.5, pxH = (H - 1) * 0.8660254 + 1;
   for (let t = 0; t < W * H; t++) {
     const [x, y] = center(W, t); const u = x / pxW, v = y / pxH;
     const edge = Math.min(u, 1 - u, v, 1 - v) * 2; // 0 at border, 1 at centre
-    const h = noise(u * 3, v * 3) * 0.9 + Math.min(1, edge * 2.2) * 0.75 - 0.42;
+    const h = noise(u * 3, v * 3) * 0.9 + Math.min(1, edge * 2.2) * 0.75 - (0.42 + (0.5 - P.landRatio) * 0.9);
     land.push(h > 0 ? 1 : 0);
   }
   land = largestComponent(W, H, land);
@@ -108,7 +117,7 @@ function genFractal(W, seed, opts) {
   const terrain = land.map((l, t) => {
     if (!l) return '.';
     const [x, y] = center(W, t); const r = rough(x / pxW * 6, y / pxH * 6);
-    return r > 0.38 ? 'm' : r > 0.12 ? 'f' : r < -0.42 ? 'd' : 'p';
+    const q = r * P.roughness; return q > 0.38 ? 'm' : q > 0.12 ? 'f' : q < -0.42 ? 'd' : 'p';
   });
   // Phase Lab wheel: live spokes become cleared supply lanes (plains corridors through
   // mountains); rings (growth levels) are drawn by the viewer and name the shells.
@@ -136,7 +145,7 @@ function genFractal(W, seed, opts) {
   const minSpace = Math.max(3, Math.floor(Math.sqrt(landTiles.length / dcCount) * 0.9));
   const dcs = [];
   const nZ = ZETA_ZEROS.length;
-  let n = 1 + Math.floor(rng() * nZ * 0.25), tries = 0;
+  let n = 1 + (P.zetaOffset ? P.zetaOffset % nZ : Math.floor(rng() * nZ * 0.25)), tries = 0;
   const stride = 7 + Math.floor(rng() * 23);
   while (dcs.length < dcCount && tries++ < 4 * nZ) {
     n = ((n - 1 + stride) % nZ) + 1;

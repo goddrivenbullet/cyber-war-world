@@ -15,20 +15,21 @@ const advisor = new StrategyAdvisor(config(), (m) => console.log(`[${SIDE}] ${m}
 if (advisor.cfg.enabled) console.log(`[${SIDE}] LLM advisor on: ${advisor.cfg.backend} ${advisor.cfg.base} model=${advisor.cfg.model} every ${advisor.cfg.every} turns, timeout ${advisor.cfg.timeoutMs}ms`);
 else console.log(`[${SIDE}] LLM advisor off: deterministic heuristics`);
 (async () => {
-  let matchId = null, map = null, lastTurn = -1;
+  let matchId = null, map = null, lastTurn = -1, memory = null;
   console.log(`[${SIDE}] commander doctrine=${DOCTRINE} lookahead=${DEPTH}x${WIDTH} engine=${ENGINE}`);
   for (;;) {
     try {
       const s = await get(`/api/state?side=${SIDE}`);
       if (s.matchId !== matchId) {
         map = prepareMap((await get('/api/map')).map); matchId = s.matchId; lastTurn = -1; advisor.hint = null; advisor.lastAsked = -1e9;
+        try { memory = await get(`/api/memory?side=${SIDE}`); console.log(`[${SIDE}] memory: ${memory.summary}`); } catch (e) { memory = null; }
         await post('/api/register', { side: SIDE, doctrine: DOCTRINE, depth: DEPTH, name: `ai-${SIDE}` });
         console.log(`[${SIDE}] joined ${matchId}`);
       }
       if (s.awaiting && s.turn !== lastTurn) {
         const t0 = Date.now();
-        advisor.maybeAsk(s.view, map); // async, never blocks the turn
-        const d = AI.decide(s.view, map, { doctrine: DOCTRINE, depth: DEPTH, width: WIDTH, hint: advisor.hint });
+        advisor.maybeAsk(s.view, map, { doctrine: DOCTRINE, memory: memory && memory.summary }); // async, never blocks the turn
+        const d = AI.decide(s.view, map, { doctrine: DOCTRINE, depth: DEPTH, width: WIDTH, hint: advisor.hint, memory });
         await post(`/api/orders?side=${SIDE}`, { matchId, turn: s.turn, orders: d.orders });
         lastTurn = s.turn;
         if (s.turn % 10 === 0) console.log(`[${SIDE}] T${s.turn} macro=${JSON.stringify(d.macro)} score=${d.score.toFixed(1)} doc=${d.doctrine}${advisor.hint ? ' llm' : ''} ${Date.now() - t0}ms`);

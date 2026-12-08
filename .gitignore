@@ -2,3 +2,5 @@ node_modules/
 clips-out/
 *.log
 .env
+data/memory/
+*.tmp*

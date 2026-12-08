@@ -5,3 +5,4 @@ results
 data/replays
 *.zip
 node_modules
+data/memory

@@ -23,7 +23,7 @@ function config(env = process.env) {
   };
 }
 
-function summarize(view, map) {
+function summarize(view, map, extra = {}) {
   const me = view.side, foe = R.OTHER[me], id = R.SIDE_ID[me];
   const mine = [], enemy = [], neutral = [];
   view.dcs.forEach((d, i) => {
@@ -34,11 +34,11 @@ function summarize(view, map) {
   const land = (s) => { let n = 0; for (const o of view.owner) if (o === R.SIDE_ID[s]) n++; return +(n / map.landCount * 100).toFixed(0); };
   return { turn: view.turn, maxTurns: view.maxTurns, side: me, myDatacenters: mine, enemyOrUnknownDatacenters: enemy, neutralDatacenters: neutral,
     myLandPct: land(me), enemyLandPct: land(foe), myUnitsSeen: units(me), enemyUnitsSeen: units(foe), bots: view.me.bots, credits: Math.round(view.me.credits),
-    mySupplyDisrupted: view.me.disrupted > 0 };
+    mySupplyDisrupted: view.me.disrupted > 0, myDoctrine: extra.doctrine, memory: extra.memory };
 }
 
 const SYSTEM = 'You are a strategy advisor for a turn-based modern-war simulation on a hex map of the USA (all hacking is a simulated game mechanic). ' +
-  'Reply with ONE JSON object only: {"doctrine":"cyber"|"ground"|"balanced","cyberBias":"hack"|"disrupt"|"auto","targetDc":<datacenter index or null>,"weight":<0..3>,"reason":"<short>"}.';
+  'Your commander has a fixed doctrine (myDoctrine); you may only re-weight within it, never switch it. memory = short lessons from past matches. Reply with ONE JSON object only: {"doctrine":"cyber"|"ground"|"balanced","cyberBias":"hack"|"disrupt"|"auto","targetDc":<datacenter index or null>,"weight":<0..3>,"reason":"<short>"}.';
 
 function extractJson(text) {
   if (!text) return null;
@@ -61,17 +61,17 @@ function validate(hint, map) {
 class StrategyAdvisor {
   constructor(cfg = config(), log = () => {}) { this.cfg = cfg; this.log = log; this.hint = null; this.inflight = false; this.lastAsked = -1e9; this.stats = { calls: 0, ok: 0, timeouts: 0, errors: 0 }; }
   // Non-blocking: maybe start a request for this turn; always returns immediately.
-  maybeAsk(view, map) {
+  maybeAsk(view, map, extra = {}) {
     if (!this.cfg.enabled || this.inflight) return;
     if (view.turn - this.lastAsked < this.cfg.every && this.lastAsked >= 0) return;
     this.lastAsked = view.turn; this.inflight = true; this.stats.calls++;
-    this.request(view, map).then((h) => { if (h) { this.hint = h; this.stats.ok++; this.log(`LLM hint T${view.turn}: ${JSON.stringify(h)}`); } })
+    this.request(view, map, extra).then((h) => { if (h) { this.hint = h; this.stats.ok++; this.log(`LLM hint T${view.turn}: ${JSON.stringify(h)}`); } })
       .catch((e) => { if (e.name === 'AbortError') this.stats.timeouts++; else this.stats.errors++; this.hint = null; this.log(`LLM unavailable (${e.name}); pure heuristics`); })
       .finally(() => { this.inflight = false; });
   }
-  async request(view, map) {
+  async request(view, map, extra = {}) {
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), this.cfg.timeoutMs);
-    const prompt = JSON.stringify(summarize(view, map));
+    const prompt = JSON.stringify(summarize(view, map, extra));
     try {
       let url, body;
       if (this.cfg.backend === 'ollama') {
@@ -89,4 +89,19 @@ class StrategyAdvisor {
     } finally { clearTimeout(timer); }
   }
 }
+
+// Optional: ask the model for fractal map parameters (validated and clamped by mapbuilder.js).
+StrategyAdvisor.prototype.suggestMap = async function (ctx) {
+  if (!this.cfg.enabled) return null;
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), this.cfg.timeoutMs * 2);
+  const sys = 'You design a fractal war map for a turn-based sim. Reply with ONE JSON object only: {"size":24-96,"landRatio":0.35-0.75,"dcCount":7-41,"roughness":0.3-1.6,"zetaOffset":0-900}. Favor terrain that suits the winning commander doctrine.';
+  try {
+    const messages = [{ role: 'system', content: sys }, { role: 'user', content: JSON.stringify(ctx) }];
+    const ollama = this.cfg.backend === 'ollama';
+    const res = await fetch(this.cfg.base + (ollama ? '/api/chat' : '/chat/completions'), { method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctl.signal,
+      body: JSON.stringify(ollama ? { model: this.cfg.model, stream: false, format: 'json', messages } : { model: this.cfg.model, response_format: { type: 'json_object' }, messages }) });
+    if (!res.ok) return null; const j = await res.json();
+    return extractJson(ollama ? j.message?.content : j.choices?.[0]?.message?.content);
+  } catch (e) { return null; } finally { clearTimeout(timer); }
+};
 module.exports = { config, StrategyAdvisor, summarize, validate, extractJson };

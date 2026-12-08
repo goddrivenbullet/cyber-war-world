@@ -9,6 +9,8 @@ const { replayOf } = require('../shared/match');
 const { framesToRange, toJsonl } = require('../shared/rangefeed');
 const WS = require('../shared/ws');
 const { ZETA_SOURCE } = require('../shared/zeta');
+const Mem = require('../shared/memory'), MB = require('../shared/mapbuilder');
+const { config: llmConfig, StrategyAdvisor } = require('../shared/llm');
 
 const env = (k, d) => process.env[k] ?? d;
 const PORT = +env('PORT', 8080), DATA = env('DATA_DIR', path.join(__dirname, '..', 'data'));
@@ -16,6 +18,9 @@ const REPLAYS = path.join(DATA, 'replays'); fs.mkdirSync(REPLAYS, { recursive: t
 const CFG = { kind: env('MAP_KIND', 'us'), size: +env('MAP_SIZE', 40), maxTurns: +env('MAX_TURNS', 400), orderTimeout: +env('ORDER_TIMEOUT_MS', 10000),
   turnDelay: +env('TURN_DELAY_MS', 700), loop: env('LOOP', '1') === '1', loopPause: +env('LOOP_PAUSE_MS', 20000), maxMatches: +env('MAX_MATCHES', 0) };
 let seed = +env('SEED', 1);
+const MEMDIR = env('MEMORY_DIR', path.join(DATA, 'memory'));
+const AUTO_MAP = env('AUTO_MAP', '0') === '1'; // winner of the last match designs the next fractal map
+let nextParams = null, lastBuilder = null, matchNo = 0;
 
 let M = null; // current match
 const clients = new Set();
@@ -24,7 +29,8 @@ const broadcast = (msg) => { const s = JSON.stringify(msg); for (const c of clie
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 function newMatch() {
-  const map = generateMap({ kind: CFG.kind, size: CFG.size, seed });
+  const map = nextParams ? generateMap({ kind: 'fractal', ...nextParams }) : generateMap({ kind: CFG.kind, size: CFG.size, seed });
+  if (nextParams) seed = map.seed;
   const st = R.newGame(map, { seed, maxTurns: CFG.maxTurns });
   M = { id: `m${Date.now().toString(36)}-${seed}`, seed, map, st, frames: [R.frame(st, map)], orders: {}, registered: M ? M.registered : {}, phase: 'orders', done: false };
   log(`match ${M.id} kind=${CFG.kind} size=${map.W}x${map.H} land=${map.landCount} dcs=${map.dcs.length} zeros=${ZETA_SOURCE}`);
@@ -57,7 +63,16 @@ async function run() {
     broadcast({ type: 'end', meta: meta() }); M.done = true;
     played++;
     if (!CFG.loop || (CFG.maxMatches && played >= CFG.maxMatches)) { log('engine idle (LOOP off or MAX_MATCHES reached)'); return; }
-    await sleep(CFG.loopPause); seed++;
+    try { Mem.recordMatch(M.st, { red: M.registered.red.doctrine, blue: M.registered.blue.doctrine }, MEMDIR); } catch (e) { log('memory update failed: ' + e.message); }
+    matchNo++;
+    if (AUTO_MAP) {
+      const builder = MB.pickBuilder(M.st.winner, lastBuilder); lastBuilder = builder;
+      let sugg = null; const c = llmConfig();
+      if (c.enabled) sugg = await new StrategyAdvisor(c, log).suggestMap({ winner: builder, doctrine: M.registered[builder].doctrine, lastParams: M.map.params || null });
+      nextParams = MB.chooseParams({ doctrine: M.registered[builder].doctrine, prev: M.map.params || { seed: M.seed }, index: matchNo, builder, llm: sugg });
+      log(`${builder.toUpperCase()} (${M.registered[builder].doctrine}) builds the next map: ${JSON.stringify(nextParams)}${sugg ? ' (LLM suggestion blended)' : ''}`);
+    } else seed++;
+    await sleep(CFG.loopPause);
   }
 }
 
@@ -86,6 +101,11 @@ const server = http.createServer(async (req, res) => {
       const b = await body(req);
       if (!R.SIDES.includes(side) || b.matchId !== M.id || b.turn !== M.st.turn || M.phase !== 'orders') return send(res, 409, { error: 'stale' });
       M.orders[side] = b.orders || {}; return send(res, 200, { ok: true });
+    }
+    if (u.pathname === '/api/memory') {
+      if (!R.SIDES.includes(side)) return send(res, 400, { error: 'side' });
+      const doc = M.registered[side]?.doctrine || 'balanced';
+      return send(res, 200, process.env.USE_MEMORY === '0' ? { weights: {}, summary: 'memory off' } : Mem.forAI(Mem.load(side, MEMDIR), doc));
     }
     if (u.pathname === '/api/frames') return send(res, 200, { meta: meta(), frames: M.frames });
     if (u.pathname === '/api/range-events') return send(res, 200, toJsonl(framesToRange(M.map, M.frames)), 'application/x-ndjson');

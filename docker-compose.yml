@@ -19,7 +19,11 @@ services:
       TURN_DELAY_MS: ${TURN_DELAY_MS:-700}
       LOOP: ${LOOP:-1}                   # 1 = start a new match (seed+1) after each one
       DATA_DIR: /data
-    volumes: ["./data/replays:/data/replays"]
+      MEMORY_DIR: /data/memory           # per-side learning files (red.json / blue.json)
+      AUTO_MAP: ${AUTO_MAP:-0}           # 1 = last match's winner designs the next fractal map
+      OLLAMA_URL: ${OLLAMA_URL:-}        # optional: LLM map suggestions (same env as the commanders)
+      AI_MODEL: ${AI_MODEL:-}
+    volumes: ["./data/replays:/data/replays", "./data/memory:/data/memory"]
   ai-red:
     <<: *app
     command: ["node", "ai/agent.js"]
