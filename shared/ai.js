@@ -6,12 +6,26 @@ const R = require('./rules');
 const { prepareMap } = require('./gen');
 const { dist } = require('./hex');
 
+// Doctrines tuned with tools/balance.js (heuristics only): every pairing lands ~40-60% with
+// colours swapped. Differences are trade-offs, not strict upgrades.
 const DOCTRINES = {
-  cyber: { offense: 0.8, mix: { inf: 0.4, armor: 0.2, drone: 0.4 }, upgrades: 0.45, wDc: 1.4, wTerr: 0.6, disruptBias: 0.35 },
-  ground: { offense: 0.35, mix: { inf: 0.45, armor: 0.5, drone: 0.05 }, upgrades: 0.1, wDc: 1.0, wTerr: 1.2, disruptBias: 0.1 },
-  balanced: { offense: 0.6, mix: { inf: 0.45, armor: 0.35, drone: 0.2 }, upgrades: 0.25, wDc: 1.2, wTerr: 0.9, disruptBias: 0.2 },
+  cyber: { name: 'cyber', offense: 0.55, mix: { inf: 0.42, armor: 0.33, drone: 0.25 }, upgrades: 0.3, wDc: 1.2, wTerr: 0.9, disruptBias: 0.25 },
+  ground: { name: 'ground', offense: 0.36, mix: { inf: 0.45, armor: 0.42, drone: 0.13 }, upgrades: 0.28, wDc: 1.1, wTerr: 1.15, disruptBias: 0.1 },
+  balanced: { name: 'balanced', offense: 0.6, mix: { inf: 0.45, armor: 0.35, drone: 0.2 }, upgrades: 0.25, wDc: 1.2, wTerr: 0.9, disruptBias: 0.2 },
 };
 
+// Doctrine params: base doctrine, optionally nudged by the side's persistent memory weights.
+// Memory may only move each weight within a bounded band around the base (see memory.js BOUNDS).
+function getD(doc, mem) {
+  if (doc && typeof doc === 'object') return doc;
+  const base = DOCTRINES[doc] || DOCTRINES.balanced;
+  if (!mem || !mem.weights) return base;
+  const w = mem.weights, d = { ...base, mix: { ...base.mix } };
+  const add = (k, lo, hi) => { if (typeof w[k] === 'number') d[k] = Math.max(lo, Math.min(hi, base[k] + w[k])); };
+  add('offense', 0.1, 0.95); add('upgrades', 0, 0.7); add('wDc', 0.6, 1.8); add('wTerr', 0.4, 1.6); add('disruptBias', 0, 0.5);
+  if (typeof w.armorShift === 'number') { const sh = Math.max(-0.15, Math.min(0.15, w.armorShift)); d.mix.armor = Math.max(0.05, base.mix.armor + sh); d.mix.inf = Math.max(0.05, base.mix.inf - sh); }
+  return d;
+}
 function myDcs(st, side) { return st.dcs.map((d, i) => i).filter((i) => st.dcs[i].owner === R.SIDE_ID[side]); }
 function centroidTile(map, units, fallback) {
   if (!units.length) return fallback;
@@ -43,7 +57,7 @@ function rankTargets(st, map, side) {
 
 function planOrders(st, map, side, doc, macro) {
   prepareMap(map);
-  const D = DOCTRINES[doc] || DOCTRINES.balanced;
+  const D = getD(doc);
   const me = st.sides[side], own = R.SIDE_ID[side];
   const orders = { moves: [], cyber: [], strikes: [], builds: [] };
   const units = st.units.filter((u) => u.side === side && u.hp > 0);
@@ -77,9 +91,12 @@ function planOrders(st, map, side, doc, macro) {
     let tgt = focus;
     if (targets.length > 1 && k % 3 === 2) tgt = targets[1 + (k % (targets.length - 1))];
     k++;
-    if (tgt == null) { // nothing left to take: hunt enemies / grab land
-      const e = enemies.filter((x) => R.UNIT[x.type].ground).sort((a, b) => dist(map.W, a.t, u.t) - dist(map.W, b.t, u.t))[0];
-      if (e) orders.moves.push({ id: u.id, to: e.t });
+    if (tgt == null) { // nothing left to take: hunt visible enemies, else sweep toward enemy-held land
+      const e = enemies.sort((a, b) => dist(map.W, a.t, u.t) - dist(map.W, b.t, u.t) || a.id - b.id)[0];
+      if (e) { orders.moves.push({ id: u.id, to: e.t }); continue; }
+      let best = -1, bd = 1e9; const foeId = R.SIDE_ID[R.OTHER[side]];
+      for (let t = 0; t < st.owner.length; t++) if (st.owner[t] === foeId) { const d = dist(map.W, u.t, t); if (d < bd || (d === bd && t < best)) { bd = d; best = t; } }
+      if (best >= 0) orders.moves.push({ id: u.id, to: best });
       continue;
     }
     orders.moves.push({ id: u.id, to: map.dcs[tgt].t });
@@ -100,7 +117,7 @@ function planOrders(st, map, side, doc, macro) {
       return { e, v: R.UNIT[e.type].atk * (e.hp <= 7 ? 2 : 1) + (nearOwn <= 2 ? 6 : 0) + (focus != null && dist(map.W, e.t, map.dcs[focus].t) <= 1 ? 4 : 0) };
     }).sort((a, b) => b.v - a.v || a.e.id - b.e.id);
     if (scored.length && scored[0].v >= 7) orders.strikes.push({ t: scored[0].e.t });
-    else if (doc === 'cyber' && macro.hack != null && me.missiles > 1 && st.dcs[macro.hack].owner) orders.strikes.push({ t: map.dcs[macro.hack].t });
+    else if (D.name === 'cyber' && macro.hack != null && me.missiles > 1 && st.dcs[macro.hack].owner) orders.strikes.push({ t: map.dcs[macro.hack].t });
   }
   // Cyber: split bots between defence (harden weak / threatened DCs) and offence.
   const bots = me.bots ?? R.botCapacity(st, side);
@@ -140,7 +157,7 @@ function stepToward(map, from, to, steps) {
 }
 
 function evaluate(st, map, side, doc) {
-  const D = DOCTRINES[doc] || DOCTRINES.balanced, foe = R.OTHER[side];
+  const D = getD(doc), foe = R.OTHER[side];
   if (st.winner === side) return 1e6; if (st.winner === foe) return -1e6;
   const mat = (s) => st.units.filter((u) => u.side === s).reduce((a, u) => a + R.UNIT[u.type].cost * u.hp / R.UNIT[u.type].hp, 0);
   return D.wDc * (R.dcCount(st, side) - R.dcCount(st, foe)) / map.dcs.length * 100
@@ -161,12 +178,18 @@ function decide(view, map, cfg = {}) {
   // Optional LLM strategy hint (shared/llm.js): { doctrine, cyberBias, weight, targetDc }.
   // The lookahead planner still scores every macro; the hint only adds bonuses, so a bad
   // suggestion can be out-voted ("the planner validates it").
-  const hint = cfg.hint && typeof cfg.hint === 'object' ? cfg.hint : null;
-  const side_doc = doc;
-  const effDoc = hint && DOCTRINES[hint.doctrine] ? hint.doctrine : doc;
+  // The LLM may only re-weight WITHIN this side's own doctrine: its `doctrine` field is ignored,
+  // weight is capped, and cyber/disrupt biases are honoured only if the doctrine allows them.
+  const D0 = getD(doc, cfg.memory);
+  let hint = cfg.hint && typeof cfg.hint === 'object' ? { ...cfg.hint } : null;
+  if (hint) {
+    hint.weight = Math.min(1.5, hint.weight ?? 1); delete hint.doctrine;
+    if (hint.cyberBias === 'disrupt' && D0.disruptBias <= 0.15) delete hint.cyberBias;
+    if (hint.cyberBias === 'hack' && D0.offense < 0.5) delete hint.cyberBias;
+  }
   const belief = R.stateFromView(view);
-  const res = decideCore(belief, map, side, effDoc, depth, width, hint, cfg.opponentModel || 'balanced');
-  res.doctrine = effDoc; res.hinted = effDoc !== side_doc;
+  const res = decideCore(belief, map, side, D0, depth, width, hint, cfg.opponentModel || 'balanced');
+  res.doctrine = D0.name; res.hinted = !!hint;
   return res;
 }
 
@@ -177,7 +200,7 @@ function decideCore(belief, map, side, doc, depth, width, hint, oppDoc) {
   const cs = ranks.cyber.slice(0, width).map((x) => x.i);
   for (const g of gs) {
     for (const c of cs) macros.push({ focus: g, hack: c, cyber: 'hack' });
-    if ((DOCTRINES[doc] || DOCTRINES.balanced).disruptBias > 0.15 || !cs.length) macros.push({ focus: g, hack: null, cyber: 'disrupt' });
+    if (getD(doc).disruptBias > 0.15 || !cs.length) macros.push({ focus: g, hack: null, cyber: 'disrupt' });
   }
   if (hint && hint.cyberBias === 'disrupt') for (const g of gs) if (!macros.some((m) => m.focus === g && m.cyber === 'disrupt')) macros.push({ focus: g, hack: null, cyber: 'disrupt' });
   if (depth <= 0 || macros.length === 1) return { orders: planOrders(belief, map, side, doc, { ...macros[0], ranks }), macro: macros[0], score: 0 };
@@ -191,7 +214,7 @@ function decideCore(belief, map, side, doc, depth, width, hint, oppDoc) {
       const theirs = planOrders(sim, map, R.OTHER[side], oppDoc, greedyMacro(sim, map, R.OTHER[side], oppDoc));
       R.resolveTurn(sim, map, { [side]: mine, [R.OTHER[side]]: theirs });
     }
-    const v = evaluate(sim, map, side, doc) + (m.cyber === 'disrupt' ? (DOCTRINES[doc] || DOCTRINES.balanced).disruptBias * 3 : 0);
+    const v = evaluate(sim, map, side, doc) + (m.cyber === 'disrupt' ? getD(doc).disruptBias * 3 : 0);
     let hv = 0;
     if (hint) {
       const w = Math.max(0, Math.min(3, hint.weight ?? 1));

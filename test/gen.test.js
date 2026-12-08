@@ -8,8 +8,8 @@ test('US map generator is deterministic for same size + seed', () => {
   assert.equal(a.W, 40); assert.equal(a.landCount, 561);
   assert.equal(a.dcs.length, 17);
   assert.ok(a.dcs.some((d) => /Ashburn/.test(d.name)));
-  assert.equal(a.dcs.filter((d) => d.home === 'red').length, 4);
-  assert.equal(a.dcs.filter((d) => d.home === 'blue').length, 4);
+  assert.equal(a.dcs.filter((d) => d.home === 'red').length, 5);
+  assert.equal(a.dcs.filter((d) => d.home === 'blue').length, 5);
 });
 test('US map datacenters sit on land', () => {
   const m = generateMap({});

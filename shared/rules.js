@@ -15,7 +15,9 @@ const UNIT = {
 };
 const TERRAIN = { p: { def: 1, cost: 1 }, f: { def: 1.25, cost: 1 }, m: { def: 1.5, cost: 2 }, d: { def: 0.9, cost: 1 }, u: { def: 1.4, cost: 1 } };
 const DC_FW = 20, DC_FW_STEP = 10, IDS_MAX = 3;
-const RULES = { maxTurns: 90, winDcShare: 0.7, winTerr: 0.55, missileEvery: 4, missileCap: 3 };
+// Win only by TOTAL ELIMINATION (no units, no datacenters; this world has no separate cities).
+// Safeguards: hard turn cap and a stalemate rule, both ending in a draw.
+const RULES = { maxTurns: 400, stalemateTurns: 40, missileEvery: 4, missileCap: 3, botBase: 4, botSqrt: 2.5, botCap: 14 };
 
 function newGame(map, opts = {}) {
   prepareMap(map);
@@ -23,10 +25,20 @@ function newGame(map, opts = {}) {
   for (const s of SIDES) for (const r of map.homeRegions[s]) for (const t of map._prep.regionTiles[r] || []) owner[t] = SIDE_ID[s];
   const st = {
     seed: (opts.seed ?? map.seed) >>> 0, turn: 0, maxTurns: opts.maxTurns || RULES.maxTurns,
-    owner, units: [], nextId: 1, winner: null, reason: null,
+    owner, units: [], nextId: 1, winner: null, reason: null, lastAct: 0, act: 0, lost: { red: { hack: 0, seize: 0 }, blue: { hack: 0, seize: 0 } },
     dcs: map.dcs.map((d) => { const fw = d.home ? DC_FW : d.capital ? 20 : 12; return { owner: d.home ? SIDE_ID[d.home] : 0, fw, fwMax: fw + (d.capital ? 10 : 0), ids: (d.home ? 1 : 0) + (d.capital ? 1 : 0), blackout: 0 }; }),
     sides: {}, events: [], log: [],
   };
+  // Mirror the opening: both sides start with the same number of land tiles
+  // (the larger side gives up its tiles farthest from its home datacenters).
+  const cnt = (id) => owner.reduce((a, o) => a + (o === id ? 1 : 0), 0);
+  const big = cnt(1) > cnt(2) ? 1 : 2, diff = Math.abs(cnt(1) - cnt(2));
+  if (diff) {
+    const homeT = map.dcs.filter((d) => d.home && SIDE_ID[d.home] === big).map((d) => d.t);
+    const tiles = []; owner.forEach((o, t) => { if (o === big && !map._prep.dcAt.has(t)) tiles.push([homeT.length ? Math.min(...homeT.map((h) => dist(map.W, h, t))) : 0, t]); });
+    tiles.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+    for (let i = 0; i < diff && i < tiles.length; i++) owner[tiles[i][1]] = 0;
+  }
   for (const s of SIDES) {
     st.sides[s] = { credits: 12, missiles: 1, disrupted: 0, recon: 0, kills: 0, losses: 0 };
     map.dcs.forEach((d, i) => { if (d.home === s) owner[d.t] = SIDE_ID[s]; });
@@ -55,7 +67,8 @@ function freeTileNear(st, map, t0, side) {
 function dcCount(st, side) { return st.dcs.filter((d) => d.owner === SIDE_ID[side]).length; }
 function activeDcs(st, side) { return st.dcs.filter((d) => d.owner === SIDE_ID[side] && d.blackout <= 0).length; }
 function botCapacity(st, side) {
-  const b = 2 + 2 * activeDcs(st, side);
+  // Diminishing returns: sqrt in owned datacenters, hard cap (kills the DC snowball).
+  const b = Math.min(RULES.botCap, Math.round(RULES.botBase + RULES.botSqrt * Math.sqrt(activeDcs(st, side))));
   return st.sides[side].disrupted > 0 ? Math.floor(b * 0.6) : b;
 }
 function territory(st, side) { let n = 0; for (const o of st.owner) if (o === SIDE_ID[side]) n++; return n; }
@@ -96,14 +109,16 @@ function sideView(st, map, side) {
 // Turn a side view back into a (belief) state the rules can simulate.
 function stateFromView(view) {
   const st = { seed: view.seed, turn: view.turn, maxTurns: view.maxTurns, owner: view.owner.slice(), units: view.units.map((u) => ({ ...u })),
-    nextId: 1e6, winner: null, reason: null, events: [], log: [], sides: {},
+    nextId: 1e6, winner: null, reason: null, events: [], log: [], sides: {}, lastAct: view.turn, act: 0, lost: { red: { hack: 0, seize: 0 }, blue: { hack: 0, seize: 0 } },
     dcs: view.dcs.map((d) => ({ owner: d.owner, fw: d.fw ?? 15, fwMax: d.fwMax ?? 20, ids: d.ids ?? 1, blackout: d.blackout || 0 })) };
   st.sides[view.side] = { ...view.me };
   st.sides[OTHER[view.side]] = { credits: 10, missiles: 1, disrupted: 0, recon: 0, kills: 0, losses: 0 };
+  st.act = actCount(st);
   return st;
 }
+function actCount(st) { return st.sides.red.kills + st.sides.blue.kills + st.sides.red.losses + st.sides.blue.losses + (st.lost.red.hack + st.lost.red.seize + st.lost.blue.hack + st.lost.blue.seize); }
 function clone(st) {
-  return { ...st, owner: st.owner.slice(), units: st.units.map((u) => ({ ...u })), dcs: st.dcs.map((d) => ({ ...d })),
+  return { ...st, lost: { red: { ...st.lost.red }, blue: { ...st.lost.blue } }, owner: st.owner.slice(), units: st.units.map((u) => ({ ...u })), dcs: st.dcs.map((d) => ({ ...d })),
     sides: { red: { ...st.sides.red }, blue: { ...st.sides.blue } }, events: [], log: [] };
 }
 
@@ -145,7 +160,7 @@ function claim(st, map, t, side) {
   st.owner[t] = SIDE_ID[side];
   const i = map._prep.dcAt.get(t);
   if (i !== undefined && st.dcs[i].owner !== SIDE_ID[side]) {
-    const d = st.dcs[i]; d.owner = SIDE_ID[side]; d.fw = Math.ceil(d.fwMax / 2); d.blackout = 0;
+    const d = st.dcs[i]; if (d.owner) st.lost[OTHER[side]].seize++; d.owner = SIDE_ID[side]; d.fw = Math.ceil(d.fwMax / 2); d.blackout = 0;
     st.events.push({ k: 'capture', dc: i, side });
     st.log.push(`${side.toUpperCase()} army seizes ${map.dcs[i].name}`);
   }
@@ -178,7 +193,7 @@ function resolveTurn(st, map, orders) {
     const b = Math.min(c.bots | 0, budget[s]); if (b <= 0) continue; budget[s] -= b;
     hacks.push({ side: s, ...c, bots: b });
   }
-  for (const h of hacks.sort((a, b) => (a.side === b.side ? 0 : a.side === (st.turn % 2 ? 'red' : 'blue') ? -1 : 1))) {
+  for (const h of hacks.sort((a, b) => (a.side === b.side ? 0 : a.side === ((st.turn + (st.seed & 1)) % 2 ? 'red' : 'blue') ? -1 : 1))) {
     const s = h.side, foe = OTHER[s];
     const src = nearestOwnDc(st, map, s, h.dc != null ? map.dcs[h.dc]?.t : null);
     if (h.op === 'hack') {
@@ -192,7 +207,7 @@ function resolveTurn(st, map, orders) {
         const guard = groundAt(st, map.dcs[h.dc].t);
         if (guard && guard.side !== s) { d.blackout = 2; d.fw = 3; st.log.push(`${s.toUpperCase()} hackers black out ${map.dcs[h.dc].name} (troops hold the building)`); }
         else {
-          const prevOwner = d.owner;
+          const prevOwner = d.owner; if (prevOwner) st.lost[foe].hack++;
           d.owner = SIDE_ID[s]; d.fw = Math.ceil(d.fwMax * 0.4); d.blackout = 0; ok = true;
           st.owner[map.dcs[h.dc].t] = SIDE_ID[s];
           st.events.push({ k: 'flip', dc: h.dc, side: s });
@@ -202,7 +217,7 @@ function resolveTurn(st, map, orders) {
       st.events.push({ k: 'hack', from: src, dc: h.dc, side: s, ok, bots: h.bots });
     } else if (h.op === 'disrupt') {
       const idsSum = st.dcs.filter((d) => d.owner === SIDE_ID[foe]).reduce((a, d) => a + d.ids, 0);
-      const p = Math.max(0.05, Math.min(0.9, 0.15 + 0.07 * h.bots - 0.03 * idsSum));
+      const p = Math.max(0.05, Math.min(0.55, 0.08 + 0.035 * h.bots - 0.02 * idsSum));
       const ok = rng() < p;
       if (ok) { st.sides[foe].disrupted = 2; st.log.push(`${s.toUpperCase()} disrupts ${foe.toUpperCase()} supply & comms`); }
       const tgt = nearestOwnDc(st, map, foe, null);
@@ -227,7 +242,7 @@ function resolveTurn(st, map, orders) {
 
   // 3) Movement & combat, interleaved red/blue (initiative alternates each turn).
   const occ = new Map(); for (const u of st.units) if (UNIT[u.type].ground) occ.set(u.t, u);
-  const first = st.turn % 2 ? 'red' : 'blue';
+  const first = (st.turn + (st.seed & 1)) % 2 ? 'red' : 'blue'; // initiative alternates; seed picks who starts
   const queues = { red: (O.red.moves || []).slice(), blue: (O.blue.moves || []).slice() };
   const moved = new Set();
   let turnSide = first;
@@ -300,7 +315,7 @@ function resolveTurn(st, map, orders) {
     if (!b.upgrade) { if (usedDc.has(b.dc)) continue; usedDc.add(b.dc); }
     const side = st.sides[s];
     if (b.upgrade === 'ids') { if (d.ids < IDS_MAX && side.credits >= 5) { side.credits -= 5; d.ids++; } continue; }
-    if (b.upgrade === 'firewall') { if (side.credits >= 4 && d.fwMax < 60) { side.credits -= 4; d.fwMax += DC_FW_STEP; d.fw = d.fwMax; } continue; }
+    if (b.upgrade === 'firewall') { if (side.credits >= 4 && d.fwMax < 40) { side.credits -= 4; d.fwMax += DC_FW_STEP; d.fw = d.fwMax; } continue; }
     const spec = UNIT[b.type]; if (!spec || side.credits < spec.cost) continue;
     const t = spec.ground ? freeTileNear(st, map, map.dcs[b.dc].t, s) : map.dcs[b.dc].t;
     if (t < 0) continue;
@@ -316,8 +331,9 @@ function resolveTurn(st, map, orders) {
       else if (!sup[u.t]) u.hp -= 1;
     }
     const nUnits = st.units.filter((u) => u.side === s).length;
-    const inc = Math.max(0, 2 + Math.floor(territory(st, s) / 30) + Math.floor(1.5 * activeDcs(st, s)) - Math.floor(nUnits / 5));
-    side.credits += side.disrupted > 0 ? Math.floor(inc * 0.7) : inc;
+    const comeback = Math.min(4, Math.max(0, Math.floor((dcCount(st, OTHER[s]) - dcCount(st, s)) / 2)));
+    const inc = Math.max(0, 2 + Math.floor(territory(st, s) / 30) + Math.floor(3 * Math.sqrt(activeDcs(st, s))) + comeback - Math.floor(nUnits / 5));
+    side.credits += side.disrupted > 0 ? Math.floor(inc * 0.8) : inc;
     if (st.turn % RULES.missileEvery === 0) side.missiles = Math.min(RULES.missileCap + Math.floor(dcCount(st, s) / 4), side.missiles + 1);
     side.disrupted = Math.max(0, side.disrupted - 1); side.recon = Math.max(0, side.recon - 1);
   }
@@ -338,16 +354,16 @@ function nearestOwnDc(st, map, side, t) {
 function score(st, map, side) {
   return 0.5 * (dcCount(st, side) / map.dcs.length) + 0.5 * (territory(st, side) / map.landCount);
 }
+function alive(st, side) { return dcCount(st, side) > 0 || st.units.some((u) => u.side === side && u.hp > 0); }
 function checkWin(st, map) {
   for (const s of SIDES) {
-    const foe = OTHER[s];
-    if (dcCount(st, foe) === 0 && !st.units.some((u) => u.side === foe && UNIT[u.type].ground)) { st.winner = s; st.reason = 'elimination'; return; }
-    if (dcCount(st, s) / map.dcs.length >= RULES.winDcShare && territory(st, s) / map.landCount >= RULES.winTerr) { st.winner = s; st.reason = 'domination'; return; }
+    if (!alive(st, OTHER[s]) && alive(st, s)) { st.winner = s; st.reason = 'elimination'; return; }
   }
-  if (st.turn >= st.maxTurns) {
-    const a = score(st, map, 'red'), b = score(st, map, 'blue');
-    st.winner = Math.abs(a - b) < 1e-9 ? 'draw' : a > b ? 'red' : 'blue'; st.reason = 'time (score)';
-  }
+  if (!alive(st, 'red') && !alive(st, 'blue')) { st.winner = 'draw'; st.reason = 'mutual elimination'; return; }
+  const act = actCount(st);
+  if (act !== st.act) { st.act = act; st.lastAct = st.turn; }
+  if (st.turn - st.lastAct >= RULES.stalemateTurns) { st.winner = 'draw'; st.reason = 'stalemate'; return; }
+  if (st.turn >= st.maxTurns) { st.winner = 'draw'; st.reason = 'turn cap'; }
 }
 
 function stats(st, map) {
@@ -362,5 +378,5 @@ function frame(st, map) {
     dcs: st.dcs.map((d) => [d.owner, d.fw, d.fwMax, d.ids, d.blackout]), stats: stats(st, map), events: st.events, log: st.log, winner: st.winner, reason: st.reason };
 }
 
-module.exports = { SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,
+module.exports = { RULES, actCount, alive, SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,
   pathTo, groundAt, dcCount, territory, botCapacity, score, stats, frame, checkWin, nearestOwnDc };

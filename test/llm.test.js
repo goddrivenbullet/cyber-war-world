@@ -55,10 +55,14 @@ test('junk LLM answers are rejected', () => {
   assert.equal(validate({ targetDc: 999 }, map), null);
   assert.deepEqual(validate({ doctrine: 'cyber', targetDc: 3, weight: 9 }, map), { doctrine: 'cyber', targetDc: 3, weight: 3 });
 });
-test('planner validates hint: the chosen macro still has a lookahead score', () => {
-  const d = AI.decide(view(), map, { doctrine: 'cyber', hint: { doctrine: 'ground', targetDc: 8, cyberBias: 'disrupt', weight: 1 } });
+test('advisor cannot flip a doctrine: it only re-weights within the commander\'s own doctrine', () => {
+  const v = view();
+  const base = AI.decide(v, map, { doctrine: 'balanced' });
+  const d = AI.decide(v, map, { doctrine: 'balanced', hint: { doctrine: 'cyber', targetDc: 8, cyberBias: 'hack', weight: 3 } });
+  assert.equal(d.doctrine, 'balanced'); assert.equal(base.doctrine, 'balanced');
   assert.ok(d.orders && typeof d.score === 'number');
-  assert.equal(d.doctrine, 'ground');
+  const g = AI.decide(v, map, { doctrine: 'ground', hint: { cyberBias: 'disrupt', weight: 3 } });
+  assert.equal(g.doctrine, 'ground');
 });
 test('deterministic when the LLM is off', () => {
   const a = runMatch({ seed: 6, maxTurns: 30, record: false }), b = runMatch({ seed: 6, maxTurns: 30, record: false });

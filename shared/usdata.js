@@ -39,13 +39,13 @@ const DATACENTERS = [
   { name: 'Silicon Valley', ll: [-121.96, 37.35], home: 'red' },
   { name: 'Los Angeles', ll: [-118.24, 34.05], home: 'red' },
   { name: 'Reno NV', ll: [-119.8, 39.53] },
-  { name: 'Phoenix', ll: [-112.07, 33.45] },
+  { name: 'Phoenix', ll: [-112.07, 33.45], home: 'red' },
   { name: 'Salt Lake City', ll: [-111.9, 40.76] },
   { name: 'Denver', ll: [-104.99, 39.74] },
   { name: 'Dallas', ll: [-96.8, 32.78] },
   { name: 'San Antonio', ll: [-98.49, 29.42] },
   { name: 'Des Moines', ll: [-93.6, 41.6] },
-  { name: 'Chicago', ll: [-87.9, 41.85] },
+  { name: 'Chicago', ll: [-87.9, 41.85], home: 'blue' },
   { name: 'Miami', ll: [-80.3, 25.9] },
   { name: 'Columbus OH', ll: [-82.8, 40.0], home: 'blue' },
   { name: 'Atlanta', ll: [-84.39, 33.75], home: 'blue' },
@@ -53,5 +53,5 @@ const DATACENTERS = [
   { name: 'New Jersey / NYC', ll: [-74.4, 40.6], home: 'blue' },
 ];
 // Starting territory: states that open the war under each side's flag.
-const HOME_STATES = { red: ['WA', 'OR', 'CA', 'NV'], blue: ['VA', 'MD', 'DE', 'NJ', 'NY', 'OH', 'GA', 'WV', 'PA', 'NC', 'SC'] };
+const HOME_STATES = { red: ['WA', 'OR', 'CA', 'NV', 'AZ'], blue: ['VA', 'MD', 'DE', 'NJ', 'NY', 'OH', 'GA', 'WV', 'PA', 'NC', 'SC', 'IL'] };
 module.exports = { US_OUTLINE, LAKES, STATES, DATACENTERS, HOME_STATES };

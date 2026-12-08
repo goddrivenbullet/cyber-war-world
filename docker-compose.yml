@@ -15,7 +15,7 @@ services:
       SEED: ${SEED:-1}
       MAP_KIND: ${MAP_KIND:-us}          # us | fractal
       MAP_SIZE: ${MAP_SIZE:-40}          # columns; 40 = small start, try 80 / 120 / 200
-      MAX_TURNS: ${MAX_TURNS:-90}
+      MAX_TURNS: ${MAX_TURNS:-400}
       TURN_DELAY_MS: ${TURN_DELAY_MS:-700}
       LOOP: ${LOOP:-1}                   # 1 = start a new match (seed+1) after each one
       DATA_DIR: /data
