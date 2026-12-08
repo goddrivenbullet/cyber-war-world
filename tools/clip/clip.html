@@ -1,0 +1,109 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#071018;font-family:"DejaVu Sans",system-ui,sans-serif;color:#E7EEF6}
+canvas{display:block;width:1080px;height:1920px}
+</style></head>
+<body><canvas id="c" width="1080" height="1920"></canvas>
+<script src="render.js"></script>
+<script>
+const p = new URLSearchParams(location.search);
+const REPLAY = p.get('replay');
+const TITLE_S = +(p.get('title') || 3), END_S = +(p.get('end') || 4), DUR = +(p.get('duration') || 45), FPS = +(p.get('fps') || 30);
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let rep = null;
+const C = { bg: '#071018', raised: '#102033', raised2: '#173049', line: '#234058', text: '#E7EEF6', dim: '#8BA3B8', gold: '#E2B15A', red: '#FF6B4A', blue: '#3DDCFF' };
+function txt(s, x, y, size, color, align = 'center', weight = 800) {
+  ctx.font = `${weight} ${size}px "DejaVu Sans", system-ui, sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, size / 9); ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(s, x, y);
+  ctx.fillStyle = color; ctx.fillText(s, x, y);
+}
+function logo(x, y, r) { if (!window.__logo || !window.__logo.complete) return; ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(window.__logo, x - r, y - r, 2 * r, 2 * r); ctx.restore();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = C.gold; ctx.stroke(); }
+const side = (s) => s === 'red' ? 'RED' : 'BLUE';
+
+function titleCard(t) {
+  const a = Math.min(1, t / 0.6); ctx.globalAlpha = a;
+  logo(540, 430, 230);
+  txt('BEARDED SKULLS', 540, 780, 96, C.gold);
+  txt('CONQUEST', 540, 890, 110, C.gold);
+  txt('CYBER WAR', 540, 1060, 120, C.text);
+  const m = rep.meta;
+  ctx.fillStyle = C.red; roundRect(90, 1190, 400, 260, 30, true);
+  ctx.fillStyle = C.blue; roundRect(590, 1190, 400, 260, 30, true);
+  ctx.fillStyle = 'rgba(7,16,24,0.55)'; roundRect(102, 1202, 376, 236, 24, true); roundRect(602, 1202, 376, 236, 24, true);
+  txt('RED', 290, 1270, 90, C.red); txt(String(m.red).toUpperCase() + ' DOCTRINE', 290, 1360, 40, C.text);
+  txt('BLUE', 790, 1270, 90, C.blue); txt(String(m.blue).toUpperCase() + ' DOCTRINE', 790, 1360, 40, C.text);
+  txt('VS', 540, 1320, 100, C.gold);
+  txt(`SEED ${m.seed} · ${m.kind === 'us' ? 'UNITED STATES MAP' : 'ZETA FRACTAL MAP'}`, 540, 1560, 46, C.dim);
+  txt('Who would have won?', 540, 1650, 64, C.gold);
+  ctx.globalAlpha = 1;
+}
+function roundRect(x, y, w, h, r, fill) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); if (fill) ctx.fill(); else ctx.stroke(); }
+
+function hud(fi) {
+  const f = rep.frames[fi], s = f.stats, total = rep.map.dcs.length;
+  // header
+  logo(90, 95, 60);
+  txt('BEARDED SKULLS CONQUEST', 170, 75, 46, C.gold, 'left');
+  txt('CYBER WAR · AI vs AI', 170, 125, 34, C.dim, 'left', 600);
+  txt('TURN ' + f.turn, 1040, 95, 60, C.text, 'right');
+  // scoreboard
+  roundRect(30, 190, 470, 300, 28, false); ctx.fillStyle = 'rgba(16,32,51,0.92)'; ctx.strokeStyle = C.red; ctx.lineWidth = 5; roundRect(30, 190, 470, 300, 28, true); roundRect(30, 190, 470, 300, 28, false);
+  ctx.fillStyle = 'rgba(16,32,51,0.92)'; ctx.strokeStyle = C.blue; roundRect(580, 190, 470, 300, 28, true); roundRect(580, 190, 470, 300, 28, false);
+  txt('RED · ' + String(rep.meta.red).toUpperCase(), 265, 240, 44, C.red);
+  txt(String(s.red.dcs), 265, 345, 130, C.red);
+  txt('DATACENTERS / ' + total, 265, 440, 34, C.text, 'center', 600);
+  txt('BLUE · ' + String(rep.meta.blue).toUpperCase(), 815, 240, 44, C.blue);
+  txt(String(s.blue.dcs), 815, 345, 130, C.blue);
+  txt('DATACENTERS / ' + total, 815, 440, 34, C.text, 'center', 600);
+  // territory bar
+  const bx = 30, bw = 1020, by = 515, bh = 46;
+  const other = Math.max(0, 1 - s.red.terr - s.blue.terr);
+  ctx.fillStyle = '#0C2236'; roundRect(bx, by, bw, bh, 20, true);
+  ctx.fillStyle = C.red; ctx.fillRect(bx, by, bw * s.red.terr, bh);
+  ctx.fillStyle = C.blue; ctx.fillRect(bx + bw * (1 - s.blue.terr), by, bw * s.blue.terr, bh);
+  txt('LAND ' + Math.round(s.red.terr * 100) + '%', bx + 16, by + bh / 2, 30, '#071018', 'left');
+  txt(Math.round(s.blue.terr * 100) + '% LAND', bx + bw - 16, by + bh / 2, 30, '#071018', 'right');
+}
+function caption(fi) {
+  // big caption from recent battle log (cyber flips, captures, disruptions)
+  let msg = null;
+  for (let k = fi; k >= Math.max(1, fi - 1); k--) { const l = (rep.frames[k].log || []).filter((x) => /takes over|seizes/.test(x)); if (l.length) { msg = l[l.length - 1]; break; } }
+  if (!msg) return;
+  const col = msg.startsWith('RED') ? C.red : C.blue;
+  txt(msg.toUpperCase().replace(' (NEUTRAL)', ''), 540, 1600, 52, col);
+}
+function endCard(t) {
+  ctx.fillStyle = `rgba(7,16,24,${Math.min(0.88, t * 1.2)})`; ctx.fillRect(0, 0, 1080, 1920);
+  const m = rep.meta, f = rep.frames.at(-1);
+  logo(540, 560, 200);
+  const w = m.winner;
+  txt(w === 'draw' ? 'DRAW' : side(w) + ' WINS!', 540, 900, 150, w === 'red' ? C.red : w === 'blue' ? C.blue : C.gold);
+  txt(String(m.reason || '').toUpperCase() + ' · TURN ' + m.turns, 540, 1020, 50, C.text, 'center', 600);
+  txt(`DATACENTERS   ${f.stats.red.dcs}  –  ${f.stats.blue.dcs}`, 540, 1160, 70, C.text);
+  txt(`LAND   ${Math.round(f.stats.red.terr * 100)}%  –  ${Math.round(f.stats.blue.terr * 100)}%`, 540, 1250, 70, C.text);
+  txt(`RED ${String(m.red).toUpperCase()}   vs   BLUE ${String(m.blue).toUpperCase()}`, 540, 1400, 46, C.dim, 'center', 600);
+  txt('Simulated game mechanics only', 540, 1700, 32, C.dim, 'center', 500);
+}
+window.renderAt = function (t) {
+  const n = rep.frames.length;
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, 1080, 1920);
+  if (t < TITLE_S) { titleCard(t); return; }
+  const play = DUR - TITLE_S - END_S;
+  const u = Math.min(1, (t - TITLE_S) / play);
+  const pos = u * (n - 1), fi = Math.min(n - 1, Math.floor(pos)), anim = fi === n - 1 ? 1 : pos - fi;
+  hud(fi);
+  CWRender.draw(ctx, rep, fi, { x: 0, y: 590, w: 1080, h: 950 }, anim, { labels: true });
+  caption(fi);
+  // ticker with latest events
+  const logs = []; for (let k = Math.max(0, fi - 3); k <= fi; k++) for (const l of rep.frames[k].log || []) logs.push(`T${rep.frames[k].turn}  ${l}`);
+  logs.slice(-3).forEach((l, i) => txt(l, 540, 1700 + i * 62, 38, l.includes('RED') ? C.red : l.includes('BLUE') ? C.blue : C.dim, 'center', 600));
+  if (t > DUR - END_S) endCard((t - (DUR - END_S)) / END_S);
+};
+(async () => {
+  window.__logo = new Image(); window.__logo.src = 'logo.jpg';
+  rep = await (await fetch(REPLAY)).json();
+  window.FPS = FPS; window.DURATION = DUR; window.READY = true;
+})();
+</script></body></html>

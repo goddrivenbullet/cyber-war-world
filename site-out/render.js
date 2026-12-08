@@ -1,0 +1,178 @@
+// Bearded Skulls Conquest-style canvas renderer, shared by the live viewer, the static
+// GitHub Pages replay site and the TikTok clip renderer. Plain script, no build step.
+(function (G) {
+  'use strict';
+  const C = {
+    bg: '#071018', raised: '#102033', raised2: '#173049', line: '#234058', text: '#E7EEF6', dim: '#8BA3B8',
+    gold: '#E2B15A', goldDim: '#8C6A2E', danger: '#FF5D4A', good: '#7DCEA0', red: '#FF6B4A', blue: '#3DDCFF', shot: '#FFC857',
+  };
+  const LAND = { p: ['#2C6B44', '#34784E', '#275E3C'], f: ['#275E3C', '#235536', '#2C6B44'], m: ['#3E5A4A', '#46624F', '#3A5444'], d: ['#8C7A4E', '#7F6F47', '#958353'], u: ['#173049', '#173049', '#173049'] };
+  const TEAM = [null, C.red, C.blue];
+  const SQ3 = Math.sqrt(3);
+  const DIR_EVEN = [[1, 0], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]];
+  const DIR_ODD = [[1, 0], [1, -1], [0, -1], [-1, 0], [0, 1], [1, 1]];
+  const EDGE_ANG = [[-30, 30], [-90, -30], [-150, -90], [150, 210], [90, 150], [30, 90]];
+
+  function layout(map, rect) {
+    const uw = map.W + 0.5, uh = (map.H - 1) * 0.8660254 + 1;
+    const unit = Math.min(rect.w / uw, rect.h / uh);
+    const ox = rect.x + (rect.w - uw * unit) / 2, oy = rect.y + (rect.h - uh * unit) / 2;
+    return { unit, R: unit / SQ3, ox, oy, uw, uh };
+  }
+  function tileXY(map, L, t) {
+    const q = t % map.W, r = (t / map.W) | 0;
+    return [L.ox + (q + 0.5 * (r & 1) + 0.5) * L.unit, L.oy + (r * 0.8660254 + 0.5) * L.unit];
+  }
+  function hexPath(ctx, x, y, R) {
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) { const a = (Math.PI / 180) * (60 * k - 30); ctx[k ? 'lineTo' : 'moveTo'](x + R * Math.cos(a), y + R * Math.sin(a)); }
+    ctx.closePath();
+  }
+  // ---- fractal glyphs (ported from island-conquest src/ui/fractals.ts) ----
+  function sierp(ctx, x1, y1, x2, y2, x3, y3, d) {
+    if (d <= 1) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.closePath(); return; }
+    const a = [(x1 + x2) / 2, (y1 + y2) / 2], b = [(x2 + x3) / 2, (y2 + y3) / 2], c = [(x3 + x1) / 2, (y3 + y1) / 2];
+    sierp(ctx, x1, y1, a[0], a[1], c[0], c[1], d - 1); sierp(ctx, a[0], a[1], x2, y2, b[0], b[1], d - 1); sierp(ctx, c[0], c[1], b[0], b[1], x3, y3, d - 1);
+  }
+  function carpet(ctx, x, y, s, d) {
+    if (d <= 0 || s < 2) { ctx.rect(x, y, s, s); return; }
+    const k = s / 3;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (!(i === 1 && j === 1)) carpet(ctx, x + i * k, y + j * k, k, d - 1);
+  }
+  const SQUAD = [[12, 4.8], [7.6, 12], [16.4, 12], [3.8, 19.2], [20.2, 19.2]];
+  function glyph(ctx, type, x, y, size, color, depth) {
+    const s = size / 24; ctx.save(); ctx.translate(x - 12 * s, y - 12 * s); ctx.scale(s, s);
+    ctx.beginPath();
+    if (type === 'inf') for (const [cx, cy] of SQUAD) sierp(ctx, cx, cy - 3.2 - 1, cx + 3.9, cy + 3.2, cx - 3.9, cy + 3.2, depth);
+    else if (type === 'armor') { carpet(ctx, 3, 8, 15, Math.min(depth, 2)); ctx.rect(17, 11.5, 6, 2.6); }
+    else if (type === 'drone') sierp(ctx, 22, 12, 2, 2.5, 2, 21.5, depth + 1);
+    else if (type === 'dc') carpet(ctx, 2, 2, 20, depth);
+    ctx.fillStyle = color; ctx.fill('evenodd');
+    ctx.lineWidth = 1.1 / Math.max(0.6, s * 0.6); ctx.strokeStyle = 'rgba(7,16,24,0.9)'; ctx.stroke();
+    ctx.restore();
+  }
+
+  const baseCache = new WeakMap();
+  function baseLayer(map, rect, opts) {
+    const key = rect.w + 'x' + rect.h + (opts.noWheel ? 'n' : '');
+    let entry = baseCache.get(map); if (entry && entry.key === key) return entry.canvas;
+    const cv = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(rect.w, rect.h) : Object.assign(document.createElement('canvas'), { width: rect.w, height: rect.h });
+    const ctx = cv.getContext('2d'); const L = layout(map, { x: 0, y: 0, w: rect.w, h: rect.h });
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, rect.w, rect.h);
+    for (let t = 0; t < map.W * map.H; t++) {
+      const ter = map.terrain[t]; const [x, y] = tileXY(map, L, t);
+      if (ter === '.') { hexPath(ctx, x, y, L.R * 0.96); ctx.fillStyle = (t * 7) % 5 ? '#0A1824' : '#0C1C2A'; ctx.fill(); continue; }
+      hexPath(ctx, x, y, L.R + 0.4); ctx.fillStyle = LAND[ter][(t * 3 + ((t / map.W) | 0)) % 3]; ctx.fill();
+      if (ter === 'm' && L.R > 4) { ctx.beginPath(); ctx.moveTo(x - L.R * 0.45, y + L.R * 0.3); ctx.lineTo(x, y - L.R * 0.4); ctx.lineTo(x + L.R * 0.45, y + L.R * 0.3); ctx.strokeStyle = 'rgba(231,238,246,0.25)'; ctx.lineWidth = 1; ctx.stroke(); }
+    }
+    // state / sector borders
+    ctx.strokeStyle = 'rgba(7,16,24,0.55)'; ctx.lineWidth = Math.max(1, L.R * 0.14);
+    ctx.beginPath();
+    for (let t = 0; t < map.W * map.H; t++) {
+      if (map.region[t] < 0) continue;
+      const q = t % map.W, r = (t / map.W) | 0, dirs = r & 1 ? DIR_ODD : DIR_EVEN; const [x, y] = tileXY(map, L, t);
+      dirs.forEach(([dq, dr], k) => {
+        const nq = q + dq, nr = r + dr; if (nq < 0 || nq >= map.W || nr < 0 || nr >= map.H) return;
+        const u = nr * map.W + nq; if (map.region[u] < 0 || map.region[u] === map.region[t]) return;
+        const [a0, a1] = EDGE_ANG[k].map((a) => (a * Math.PI) / 180);
+        ctx.moveTo(x + L.R * Math.cos(a0), y + L.R * Math.sin(a0)); ctx.lineTo(x + L.R * Math.cos(a1), y + L.R * Math.sin(a1));
+      });
+    }
+    ctx.stroke();
+    if (map.wheel && !opts.noWheel) { // Phase Lab wheel: live-spoke lanes + growth rings
+      const cx = L.ox + (L.uw * L.unit) / 2, cy = L.oy + (L.uh * L.unit) / 2, rx = (L.uw * L.unit) / 2, ry = (L.uh * L.unit) / 2;
+      ctx.strokeStyle = 'rgba(226,177,90,0.16)'; ctx.lineWidth = 1; ctx.setLineDash([3, 5]);
+      for (const a of map.wheel.lanes) { const r = (a * Math.PI) / 180; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + rx * Math.cos(r), cy - ry * Math.sin(r)); ctx.stroke(); }
+      for (const f of map.wheel.rings) { ctx.beginPath(); ctx.ellipse(cx, cy, rx * f, ry * f, 0, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.setLineDash([]);
+    }
+    baseCache.set(map, { key, canvas: cv });
+    return cv;
+  }
+
+  function arc(ctx, x0, y0, x1, y1, lift, color, width, prog, glow) {
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - lift;
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.shadowColor = color; ctx.shadowBlur = glow; ctx.globalAlpha = 0.9;
+    ctx.beginPath(); ctx.moveTo(x0, y0);
+    const N = 24, upto = Math.max(1, Math.round(N * Math.min(1, prog)));
+    for (let i = 1; i <= upto; i++) { const t = i / N; ctx.lineTo((1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1, (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1); }
+    ctx.stroke(); ctx.restore();
+    const t = Math.min(1, prog); return [(1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1, (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1];
+  }
+
+  // Draw one frame. anim in [0,1] animates the frame's events.
+  function draw(ctx, rep, fi, rect, anim = 1, opts = {}) {
+    const map = rep.map, f = rep.frames[fi]; const L = layout(map, rect);
+    ctx.drawImage(baseLayer(map, rect, opts), rect.x, rect.y);
+    // territory tint
+    for (let t = 0; t < f.owner.length; t++) {
+      const o = +f.owner[t]; if (!o || map.terrain[t] === '.') continue;
+      const [x, y] = tileXY(map, L, t); hexPath(ctx, x, y, L.R * 0.98);
+      ctx.fillStyle = o === 1 ? 'rgba(255,107,74,0.34)' : 'rgba(61,220,255,0.28)'; ctx.fill();
+    }
+    // front lines (edges between red and blue tiles)
+    ctx.save(); ctx.strokeStyle = C.gold; ctx.globalAlpha = 0.65; ctx.lineWidth = Math.max(1, L.R * 0.16); ctx.beginPath();
+    for (let t = 0; t < f.owner.length; t++) {
+      const o = +f.owner[t]; if (!o) continue;
+      const q = t % map.W, r = (t / map.W) | 0, dirs = r & 1 ? DIR_ODD : DIR_EVEN; const [x, y] = tileXY(map, L, t);
+      dirs.forEach(([dq, dr], k) => {
+        if (k > 2) return; const nq = q + dq, nr = r + dr; if (nq < 0 || nq >= map.W || nr < 0 || nr >= map.H) return;
+        const u = nr * map.W + nq, ou = +f.owner[u]; if (!ou || ou === o) return;
+        const [a0, a1] = EDGE_ANG[k].map((a) => (a * Math.PI) / 180);
+        ctx.moveTo(x + L.R * Math.cos(a0), y + L.R * Math.sin(a0)); ctx.lineTo(x + L.R * Math.cos(a1), y + L.R * Math.sin(a1));
+      });
+    }
+    ctx.stroke(); ctx.restore();
+    const depth = L.R > 9 ? 3 : L.R > 5 ? 2 : 1;
+    // datacenters
+    map.dcs.forEach((d, i) => {
+      const [o, fw, fwMax, ids, black] = f.dcs[i]; const [x, y] = tileXY(map, L, d.t); const s = L.R * 2.1;
+      ctx.save(); ctx.shadowColor = o ? TEAM[o] : C.gold; ctx.shadowBlur = L.R * 1.2;
+      ctx.beginPath(); ctx.arc(x, y, s * 0.72, 0, Math.PI * 2); ctx.fillStyle = 'rgba(7,16,24,0.85)'; ctx.fill();
+      ctx.lineWidth = Math.max(1.5, L.R * 0.28); ctx.strokeStyle = o ? TEAM[o] : C.dim; ctx.stroke(); ctx.restore();
+      glyph(ctx, 'dc', x, y, s * 0.95, black ? '#5A6B7A' : C.gold, depth);
+      const bw = s * 1.3, frac = Math.max(0, fw) / fwMax; // firewall HP bar
+      ctx.fillStyle = 'rgba(7,16,24,0.9)'; ctx.fillRect(x - bw / 2, y + s * 0.8, bw, Math.max(2, L.R * 0.3));
+      ctx.fillStyle = frac > 0.5 ? C.good : frac > 0.25 ? C.gold : C.danger; ctx.fillRect(x - bw / 2, y + s * 0.8, bw * frac, Math.max(2, L.R * 0.3));
+      for (let k = 0; k < ids; k++) { ctx.fillStyle = C.text; ctx.fillRect(x - bw / 2 + k * L.R * 0.5, y - s * 0.95, L.R * 0.35, L.R * 0.35); }
+      if (opts.labels) {
+        ctx.font = `600 ${Math.max(9, L.R * 1.05)}px system-ui, sans-serif`; ctx.textAlign = 'center';
+        const ly = y + s * 0.8 + L.R * 1.4, lw = ctx.measureText(d.name).width;
+        const lx = Math.max(rect.x + lw / 2 + 3, Math.min(rect.x + rect.w - lw / 2 - 3, x));
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(7,16,24,0.9)'; ctx.lineJoin = 'round'; ctx.strokeText(d.name, lx, ly);
+        ctx.fillStyle = C.text; ctx.fillText(d.name, lx, ly);
+      }
+    });
+    // units
+    for (const [id, side, type, t, hp] of f.units) {
+      const [x, y] = tileXY(map, L, t); const col = TEAM[side];
+      const off = type === 'drone' ? -L.R * 0.6 : 0;
+      glyph(ctx, type, x + off, y + off, L.R * (type === 'drone' ? 1.5 : 1.85), col, depth);
+    }
+    // events
+    const P = (t) => tileXY(map, L, t);
+    for (const e of f.events || []) {
+      if (e.k === 'hack' || e.k === 'disrupt') {
+        const src = e.from != null ? P(map.dcs[e.from].t) : null; const dst = e.k === 'hack' ? P(map.dcs[e.dc].t) : e.to != null ? P(map.dcs[e.to].t) : null;
+        if (!src || !dst) continue; const col = e.side === 'red' ? C.red : C.blue;
+        const head = arc(ctx, src[0], src[1], dst[0], dst[1], Math.hypot(dst[0] - src[0], dst[1] - src[1]) * 0.35, col, Math.max(1.5, L.R * 0.3), anim * 1.25, L.R * 2.2);
+        ctx.save(); ctx.fillStyle = '#fff'; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(head[0], head[1], L.R * 0.45, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        if (e.ok && anim > 0.75) ring(ctx, dst[0], dst[1], L.R * (1.5 + 3 * (anim - 0.75)), col);
+      } else if (e.k === 'missile' || e.k === 'drone') {
+        const a = P(e.from), b = P(e.t);
+        const head = arc(ctx, a[0], a[1], b[0], b[1], e.k === 'missile' ? Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.5 : L.R, C.shot, Math.max(1, L.R * 0.2), anim * 1.1, L.R);
+        if (anim < 0.9) { ctx.fillStyle = C.shot; ctx.beginPath(); ctx.arc(head[0], head[1], L.R * 0.35, 0, Math.PI * 2); ctx.fill(); }
+        else boom(ctx, b[0], b[1], L.R * 1.6, C.shot);
+      } else if (e.k === 'battle') { const b = P(e.t); if (anim > 0.3) boom(ctx, b[0], b[1], L.R * 1.1 * (0.6 + anim), C.danger); }
+      else if (e.k === 'capture' || e.k === 'flip') { const b = P(map.dcs[e.dc].t); ring(ctx, b[0], b[1], L.R * (1.5 + 4 * anim), C.gold); }
+    }
+    return L;
+  }
+  function ring(ctx, x, y, r, col) { ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 14; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+  function boom(ctx, x, y, r, col) {
+    ctx.save(); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.globalAlpha = 0.85; ctx.beginPath();
+    for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, rr = k % 2 ? r * 0.45 : r; ctx[k ? 'lineTo' : 'moveTo'](x + rr * Math.cos(a), y + rr * Math.sin(a)); }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  G.CWRender = { C, draw, layout, tileXY, glyph, arc, ring, boom, TEAM };
+})(typeof window !== 'undefined' ? window : globalThis);

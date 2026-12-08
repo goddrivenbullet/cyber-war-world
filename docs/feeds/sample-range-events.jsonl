@@ -1,0 +1,10 @@
+{"t": 1733631000, "type": "node", "id": "isl-02", "team": "blue", "shieldState": [0.0, 0.0], "fw_hp": 20, "spoke": "prime", "angle": 7}
+{"t": 1733631000, "type": "node", "id": "isl-07", "team": "neutral", "shieldState": [1.57, 0.0], "fw_hp": 20, "spoke": "live", "angle": 77}
+{"t": 1733631000, "type": "node", "id": "isl-09", "team": "red", "shieldState": [1.57, 3.14], "fw_hp": 20, "spoke": "live", "angle": 214}
+{"t": 1733631002, "type": "link", "id": "lane-3", "from": "isl-02", "to": "isl-07", "enc": "bb84", "err": 0.0, "state": "open"}
+{"t": 1733631006, "type": "scan", "id": "scn-1", "src": "isl-02", "dst": "isl-07", "result": "fog_lifted"}
+{"t": 1733631010, "type": "attack", "id": "atk-11", "src": "isl-09", "dst": "isl-07", "kind": "tap", "err": 0.06}
+{"t": 1733631012, "type": "attack", "id": "atk-11", "src": "isl-09", "dst": "isl-07", "kind": "tap", "err": 0.12}
+{"t": 1733631012, "type": "link", "id": "lane-3", "err": 0.12, "state": "aborted"}
+{"t": 1733631018, "type": "attack", "id": "atk-12", "src": "isl-02", "dst": "isl-07", "kind": "breach", "fw_hp": 0}
+{"t": 1733631020, "type": "capture", "id": "isl-07", "by": "blue"}

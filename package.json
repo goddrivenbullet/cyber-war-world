@@ -1,0 +1,14 @@
+{
+  "name": "cyber-war-world",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bearded Skulls Conquest: Cyber War — AI vs AI modern-war sim (v0 prototype)",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "engine": "node engine/server.js",
+    "batch": "node tools/batch.js",
+    "record": "node tools/record.js",
+    "site": "node tools/build-site.js"
+  },
+  "engines": { "node": ">=22" }
+}

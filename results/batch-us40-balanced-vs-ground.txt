@@ -1,0 +1,23 @@
+#1 seed=1 red=balanced blue=ground -> RED (balanced) domination T25
+#2 seed=1 red=ground blue=balanced -> RED (ground) domination T20
+#3 seed=2 red=balanced blue=ground -> RED (balanced) domination T29
+#4 seed=2 red=ground blue=balanced -> RED (ground) domination T31
+#5 seed=3 red=balanced blue=ground -> RED (balanced) domination T32
+#6 seed=3 red=ground blue=balanced -> BLUE (balanced) domination T18
+#7 seed=4 red=balanced blue=ground -> RED (balanced) domination T26
+#8 seed=4 red=ground blue=balanced -> BLUE (balanced) domination T33
+#9 seed=5 red=balanced blue=ground -> RED (balanced) domination T40
+#10 seed=5 red=ground blue=balanced -> BLUE (balanced) domination T55
+#11 seed=6 red=balanced blue=ground -> RED (balanced) domination T26
+#12 seed=6 red=ground blue=balanced -> BLUE (balanced) domination T26
+#13 seed=7 red=balanced blue=ground -> BLUE (ground) domination T26
+#14 seed=7 red=ground blue=balanced -> BLUE (balanced) domination T23
+#15 seed=8 red=balanced blue=ground -> BLUE (ground) domination T34
+#16 seed=8 red=ground blue=balanced -> BLUE (balanced) domination T74
+#17 seed=9 red=balanced blue=ground -> RED (balanced) domination T25
+#18 seed=9 red=ground blue=balanced -> BLUE (balanced) domination T19
+#19 seed=10 red=balanced blue=ground -> BLUE (ground) domination T21
+#20 seed=10 red=ground blue=balanced -> RED (ground) domination T39
+
+SUMMARY {"kind":"us","size":40,"depth":2,"n":20,"doctrines":{"balanced":14,"ground":6,"draw":0},"sides":{"red":10,"blue":10},"avgTurns":31.1,"seconds":60.9}
+balanced: 70%  ground: 30%  draws: 0

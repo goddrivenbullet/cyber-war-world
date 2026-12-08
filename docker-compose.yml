@@ -1,0 +1,50 @@
+# Bearded Skulls Conquest: Cyber War — v0 stack. Engine + both AI commanders live on an
+# internal-only network ("warnet": no internet, no host access). Only the spectator viewer
+# also joins "spectate" so your browser can reach it. All "hacking" is simulated game mechanics.
+name: cyber-war-world
+x-app: &app
+  build: .
+  image: cyber-war-world:v0
+  restart: unless-stopped
+  networks: [warnet]
+services:
+  engine:
+    <<: *app
+    command: ["node", "engine/server.js"]
+    environment:
+      SEED: ${SEED:-1}
+      MAP_KIND: ${MAP_KIND:-us}          # us | fractal
+      MAP_SIZE: ${MAP_SIZE:-40}          # columns; 40 = small start, try 80 / 120 / 200
+      MAX_TURNS: ${MAX_TURNS:-90}
+      TURN_DELAY_MS: ${TURN_DELAY_MS:-700}
+      LOOP: ${LOOP:-1}                   # 1 = start a new match (seed+1) after each one
+      DATA_DIR: /data
+    volumes: ["./data/replays:/data/replays"]
+  ai-red:
+    <<: *app
+    command: ["node", "ai/agent.js"]
+    environment: &aienv { SIDE: red, DOCTRINE: "${RED_DOCTRINE:-cyber}", LOOKAHEAD: "${LOOKAHEAD:-2}", ENGINE_URL: "http://engine:8080" }
+    env_file: [{ path: ./ai-red.env, required: false }]
+    depends_on: [engine]
+  ai-blue:
+    <<: *app
+    command: ["node", "ai/agent.js"]
+    environment: { SIDE: blue, DOCTRINE: "${BLUE_DOCTRINE:-ground}", LOOKAHEAD: "${LOOKAHEAD:-2}", ENGINE_URL: "http://engine:8080" }
+    env_file: [{ path: ./ai-blue.env, required: false }]
+    depends_on: [engine]
+  viewer:
+    <<: *app
+    command: ["node", "viewer/server.js"]
+    environment: { PORT: 8090, ENGINE_URL: "http://engine:8080", DATA_DIR: /feeds }
+    volumes: ["./data:/feeds:ro"]      # range feeds (data/*.jsonl, data/bloch/*.jsonl), read-only
+    ports: ["8090:8090"]
+    networks: [warnet, spectate]
+    depends_on: [engine]
+networks:
+  warnet:
+    driver: bridge
+    internal: true
+    driver_opts: { com.docker.network.bridge.name: cww-warnet }
+  spectate:
+    driver: bridge
+    driver_opts: { com.docker.network.bridge.name: cww-spectate }

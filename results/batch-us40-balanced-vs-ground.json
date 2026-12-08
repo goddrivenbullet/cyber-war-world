@@ -1,0 +1,201 @@
+{
+  "summary": {
+    "kind": "us",
+    "size": 40,
+    "depth": 2,
+    "n": 20,
+    "doctrines": {
+      "balanced": 14,
+      "ground": 6,
+      "draw": 0
+    },
+    "sides": {
+      "red": 10,
+      "blue": 10
+    },
+    "avgTurns": 31.1,
+    "seconds": 60.9
+  },
+  "games": [
+    {
+      "seed": 1,
+      "red": "balanced",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 25
+    },
+    {
+      "seed": 1,
+      "red": "ground",
+      "blue": "balanced",
+      "winner": "red",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 20
+    },
+    {
+      "seed": 2,
+      "red": "balanced",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 29
+    },
+    {
+      "seed": 2,
+      "red": "ground",
+      "blue": "balanced",
+      "winner": "red",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 31
+    },
+    {
+      "seed": 3,
+      "red": "balanced",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 32
+    },
+    {
+      "seed": 3,
+      "red": "ground",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 18
+    },
+    {
+      "seed": 4,
+      "red": "balanced",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 26
+    },
+    {
+      "seed": 4,
+      "red": "ground",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 33
+    },
+    {
+      "seed": 5,
+      "red": "balanced",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 40
+    },
+    {
+      "seed": 5,
+      "red": "ground",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 55
+    },
+    {
+      "seed": 6,
+      "red": "balanced",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 26
+    },
+    {
+      "seed": 6,
+      "red": "ground",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 26
+    },
+    {
+      "seed": 7,
+      "red": "balanced",
+      "blue": "ground",
+      "winner": "blue",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 26
+    },
+    {
+      "seed": 7,
+      "red": "ground",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 23
+    },
+    {
+      "seed": 8,
+      "red": "balanced",
+      "blue": "ground",
+      "winner": "blue",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 34
+    },
+    {
+      "seed": 8,
+      "red": "ground",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 74
+    },
+    {
+      "seed": 9,
+      "red": "balanced",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 25
+    },
+    {
+      "seed": 9,
+      "red": "ground",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 19
+    },
+    {
+      "seed": 10,
+      "red": "balanced",
+      "blue": "ground",
+      "winner": "blue",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 21
+    },
+    {
+      "seed": 10,
+      "red": "ground",
+      "blue": "balanced",
+      "winner": "red",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 39
+    }
+  ]
+}

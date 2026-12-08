@@ -1,0 +1,7 @@
+site-out
+clips-out
+screenshots-out
+results
+data/replays
+*.zip
+node_modules

@@ -1,0 +1,180 @@
+'use strict';
+// World generator. kind 'us' = stylized continental US; kind 'fractal' = fictional
+// zeta-seeded continent of any size. Same (kind, size, seed) => identical map.
+const { zetaRng, zetaNoise, zeroToXY, ZETA_ZEROS } = require('./zeta');
+const { neighbors, center, dist } = require('./hex');
+const US = require('./usdata');
+const { WHEEL, RING_FRACS, ringsForSize } = require('./wheel');
+
+const DEFAULT_SIZE = 40; // columns. Start small; 80/120/200 scale up.
+
+function pip(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+function largestComponent(W, H, land) {
+  const comp = new Int32Array(W * H).fill(-1);
+  let best = -1, bestSize = 0, id = 0;
+  for (let t = 0; t < W * H; t++) {
+    if (!land[t] || comp[t] >= 0) continue;
+    const stack = [t]; comp[t] = id; let n = 0;
+    while (stack.length) {
+      const u = stack.pop(); n++;
+      for (const v of neighbors(W, H, u)) if (land[v] && comp[v] < 0) { comp[v] = id; stack.push(v); }
+    }
+    if (n > bestSize) { bestSize = n; best = id; }
+    id++;
+  }
+  return land.map((l, t) => (l && comp[t] === best ? 1 : 0));
+}
+
+function generateMap(opts = {}) {
+  const kind = opts.kind || 'us';
+  const size = Math.max(16, Math.min(400, opts.size | 0 || DEFAULT_SIZE));
+  const seed = (opts.seed ?? 1) >>> 0;
+  return kind === 'fractal' ? genFractal(size, seed, opts) : genUS(size, seed);
+}
+
+function genUS(W, seed) {
+  const H = Math.round(W * 0.614);
+  const noise = zetaNoise(seed, Math.min(100, 16 + Math.round(W / 4)));
+  const pxW = W + 0.5, pxH = (H - 1) * 0.8660254 + 1;
+  const ll = (t) => { const [x, y] = center(W, t); return [-125 + (x / pxW) * 59.5, 49.6 - (y / pxH) * 25]; };
+  let land = [];
+  for (let t = 0; t < W * H; t++) {
+    const [lon, lat] = ll(t);
+    land.push(pip(lon, lat, US.US_OUTLINE) && !US.LAKES.some((p) => pip(lon, lat, p)) ? 1 : 0);
+  }
+  land = largestComponent(W, H, land);
+  const terrain = [], region = [];
+  const names = Object.keys(US.STATES);
+  for (let t = 0; t < W * H; t++) {
+    if (!land[t]) { terrain.push('.'); region.push(-1); continue; }
+    const [lon, lat] = ll(t);
+    const n = noise(lon / 10, lat / 10);
+    const rockies = lat > 31 ? Math.exp(-(((lon + 109) / 4.2) ** 2)) * 0.85 : 0;
+    const sierra = lat > 35 ? Math.exp(-(((lon + 121 - (lat - 40) * 0.12) / 1.3) ** 2)) * 0.75 : 0;
+    const appal = Math.exp(-((segDist(lon, lat, -85, 34, -74.5, 42.5) / 1.2) ** 2)) * 0.55;
+    const elev = Math.max(rockies, sierra, appal) + n * 0.45;
+    let ter = 'p';
+    if (elev > 0.62) ter = 'm';
+    else if (lon > -118 && lon < -103 && lat < 37.5 && n < 0.25) ter = 'd';
+    else if ((lon > -95.5 && n > -0.12) || (lon < -121 && lat > 42)) ter = 'f';
+    terrain.push(ter);
+    let bi = 0, bd = 1e9;
+    names.forEach((k, i) => { const [a, b] = US.STATES[k]; const d = ((a - lon) * 0.79) ** 2 + (b - lat) ** 2; if (d < bd) { bd = d; bi = i; } });
+    region.push(bi);
+  }
+  const dcs = [];
+  const used = new Set();
+  for (const dc of US.DATACENTERS) {
+    let best = -1, bd = 1e9;
+    for (let t = 0; t < W * H; t++) {
+      if (!land[t] || used.has(t)) continue;
+      const [lon, lat] = ll(t); const d = ((lon - dc.ll[0]) * 0.79) ** 2 + (lat - dc.ll[1]) ** 2;
+      if (d < bd) { bd = d; best = t; }
+    }
+    used.add(best); terrain[best] = 'u';
+    dcs.push({ name: dc.name, t: best, home: dc.home || null });
+  }
+  return finish({ kind: 'us', W, H, seed, terrain, region, regionNames: names, dcs,
+    homeRegions: { red: US.HOME_STATES.red.map((s) => names.indexOf(s)), blue: US.HOME_STATES.blue.map((s) => names.indexOf(s)) } });
+}
+
+function genFractal(W, seed, opts) {
+  const H = Math.round(W * 0.62);
+  const rng = zetaRng(seed, 1);
+  const noise = zetaNoise(seed, Math.min(100, 20 + Math.round(W / 3)));
+  const rough = zetaNoise(seed + 9973, 40);
+  let land = [];
+  const pxW = W + 0.5, pxH = (H - 1) * 0.8660254 + 1;
+  for (let t = 0; t < W * H; t++) {
+    const [x, y] = center(W, t); const u = x / pxW, v = y / pxH;
+    const edge = Math.min(u, 1 - u, v, 1 - v) * 2; // 0 at border, 1 at centre
+    const h = noise(u * 3, v * 3) * 0.9 + Math.min(1, edge * 2.2) * 0.75 - 0.42;
+    land.push(h > 0 ? 1 : 0);
+  }
+  land = largestComponent(W, H, land);
+  const landTiles = []; land.forEach((l, t) => l && landTiles.push(t));
+  const terrain = land.map((l, t) => {
+    if (!l) return '.';
+    const [x, y] = center(W, t); const r = rough(x / pxW * 6, y / pxH * 6);
+    return r > 0.38 ? 'm' : r > 0.12 ? 'f' : r < -0.42 ? 'd' : 'p';
+  });
+  // Phase Lab wheel: live spokes become cleared supply lanes (plains corridors through
+  // mountains); rings (growth levels) are drawn by the viewer and name the shells.
+  const nRings = ringsForSize(W);
+  const live = WHEEL.live_spokes_coprime_to_360;
+  const nLanes = Math.min(live.length, Math.max(6, Math.round(W / 5)));
+  const laneStart = Math.floor(rng() * live.length);
+  const lanes = []; for (let i = 0; i < nLanes; i++) lanes.push(live[(laneStart + Math.round((i * live.length) / nLanes)) % live.length]);
+  const cx0 = pxW / 2, cy0 = pxH / 2;
+  for (const t of landTiles) {
+    const [x, y] = center(W, t); const dx = (x - cx0) / (pxW / 2), dy = -(y - cy0) / (pxH / 2);
+    const ang = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360, rad = Math.hypot(dx, dy);
+    for (const a of lanes) { const da = Math.min(Math.abs(a - ang), 360 - Math.abs(a - ang)); if (da * Math.PI / 180 * rad * (pxW / 2) < 0.55 && terrain[t] === 'm') terrain[t] = 'p'; }
+  }
+  const wheel = { lanes, rings: RING_FRACS.slice(0, nRings), levels: WHEEL.levels.slice(0, nRings).map((l) => l.wheel) };
+  const K = Math.max(6, Math.round(landTiles.length / 28));
+  const seeds = []; for (let i = 0; i < K; i++) seeds.push(landTiles[Math.floor(rng() * landTiles.length)]);
+  const shellOf = (t) => { const [x, y] = center(W, t); const r = Math.hypot((x - cx0) / (pxW / 2), (y - cy0) / (pxH / 2)); const k = wheel.rings.findIndex((f) => r <= f); return k < 0 ? wheel.rings.length : k + 1; };
+  const regionNames = seeds.map((s0, i) => 'Shell ' + shellOf(s0) + ' / Sector ' + String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : ''));
+  const region = land.map((l, t) => { if (!l) return -1; let bi = 0, bd = 1e9; seeds.forEach((s, i) => { const d = dist(W, s, t); if (d < bd) { bd = d; bi = i; } }); return bi; });
+  let dcCount = (opts.dcCount | 0) || Math.max(7, Math.round(landTiles.length / 40));
+  if (dcCount % 2 === 0) dcCount++;
+  // Datacenters sit on the research team's zeta "zero wheel": zero n goes on the prime spoke
+  // nearest 360*frac(t_n) at radius t_n/t_max. The seed picks which zeros are used.
+  const minSpace = Math.max(3, Math.floor(Math.sqrt(landTiles.length / dcCount) * 0.9));
+  const dcs = [];
+  const nZ = ZETA_ZEROS.length;
+  let n = 1 + Math.floor(rng() * nZ * 0.25), tries = 0;
+  const stride = 7 + Math.floor(rng() * 23);
+  while (dcs.length < dcCount && tries++ < 4 * nZ) {
+    n = ((n - 1 + stride) % nZ) + 1;
+    const [x, y] = zeroToXY(n, ZETA_ZEROS, pxW, pxH);
+    let t = -1, bd = 1e9;
+    for (const u of landTiles) { const [cx, cy] = center(W, u); const d = (cx - x) ** 2 + (cy - y) ** 2; if (d < bd) { bd = d; t = u; } }
+    if (t < 0 || dcs.some((d) => dist(W, d.t, t) < minSpace)) continue;
+    const tz = ZETA_ZEROS[n - 1], target = (tz % 1) * 360;
+    let spoke = 2, bestA = 1e9; for (const p of WHEEL.primes_below_360) { const da = Math.min(Math.abs(p - target), 360 - Math.abs(p - target)); if (da < bestA) { bestA = da; spoke = p; } }
+    const capital = WHEEL.prime_live_spokes.includes(spoke) && tz / ZETA_ZEROS[nZ - 1] <= wheel.rings[0];
+    dcs.push({ name: (capital ? 'Capital ' : 'DC-') + String(dcs.length + 1).padStart(2, '0'), t, home: null, zero: n, spoke, capital }); terrain[t] = 'u';
+  }
+  const byX = [...dcs].sort((a, b) => center(W, a.t)[0] - center(W, b.t)[0]);
+  const nHome = Math.max(2, Math.round(dcs.length / 4));
+  byX.slice(0, nHome).forEach((d) => (d.home = 'red'));
+  byX.slice(-nHome).forEach((d) => (d.home = 'blue'));
+  const homeRegions = { red: [...new Set(dcs.filter((d) => d.home === 'red').map((d) => region[d.t]))], blue: [...new Set(dcs.filter((d) => d.home === 'blue').map((d) => region[d.t]))] };
+  homeRegions.blue = homeRegions.blue.filter((r) => !homeRegions.red.includes(r));
+  return finish({ kind: 'fractal', W, H, seed, terrain, region, regionNames, dcs, homeRegions, wheel });
+}
+
+function finish(m) {
+  m.terrain = m.terrain.join('');
+  m.landCount = [...m.terrain].filter((c) => c !== '.').length;
+  return m;
+}
+
+// Derived, non-serialised lookups (adjacency etc.). Call on a map loaded from JSON.
+function prepareMap(m) {
+  if (m._prep) return m;
+  const N = m.W * m.H;
+  const nb = new Array(N);
+  for (let t = 0; t < N; t++) nb[t] = m.terrain[t] === '.' ? [] : neighbors(m.W, m.H, t).filter((u) => m.terrain[u] !== '.');
+  const regionTiles = m.regionNames.map(() => []);
+  for (let t = 0; t < N; t++) if (m.region[t] >= 0) regionTiles[m.region[t]].push(t);
+  const dcAt = new Map(m.dcs.map((d, i) => [d.t, i]));
+  Object.defineProperty(m, '_prep', { value: { nb, regionTiles, dcAt }, enumerable: false });
+  return m;
+}
+
+module.exports = { generateMap, prepareMap, DEFAULT_SIZE };

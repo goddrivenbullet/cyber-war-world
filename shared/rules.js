@@ -1,0 +1,366 @@
+'use strict';
+// Authoritative turn rules. Pure functions over a plain JSON state, deterministic
+// for a given seed. ALL "hacking" here is a simulated game mechanic.
+const { zetaRng } = require('./zeta');
+const { prepareMap } = require('./gen');
+const { dist } = require('./hex');
+
+const SIDES = ['red', 'blue'];
+const SIDE_ID = { red: 1, blue: 2 };
+const OTHER = { red: 'blue', blue: 'red' };
+const UNIT = {
+  inf: { atk: 4, hp: 10, move: 2, cost: 3, vision: 2, ground: true },
+  armor: { atk: 7, hp: 14, move: 3, cost: 6, vision: 2, ground: true },
+  drone: { atk: 4, hp: 6, move: 5, cost: 4, vision: 4, ground: false, range: 3 },
+};
+const TERRAIN = { p: { def: 1, cost: 1 }, f: { def: 1.25, cost: 1 }, m: { def: 1.5, cost: 2 }, d: { def: 0.9, cost: 1 }, u: { def: 1.4, cost: 1 } };
+const DC_FW = 20, DC_FW_STEP = 10, IDS_MAX = 3;
+const RULES = { maxTurns: 90, winDcShare: 0.7, winTerr: 0.55, missileEvery: 4, missileCap: 3 };
+
+function newGame(map, opts = {}) {
+  prepareMap(map);
+  const owner = new Array(map.W * map.H).fill(0);
+  for (const s of SIDES) for (const r of map.homeRegions[s]) for (const t of map._prep.regionTiles[r] || []) owner[t] = SIDE_ID[s];
+  const st = {
+    seed: (opts.seed ?? map.seed) >>> 0, turn: 0, maxTurns: opts.maxTurns || RULES.maxTurns,
+    owner, units: [], nextId: 1, winner: null, reason: null,
+    dcs: map.dcs.map((d) => { const fw = d.home ? DC_FW : d.capital ? 20 : 12; return { owner: d.home ? SIDE_ID[d.home] : 0, fw, fwMax: fw + (d.capital ? 10 : 0), ids: (d.home ? 1 : 0) + (d.capital ? 1 : 0), blackout: 0 }; }),
+    sides: {}, events: [], log: [],
+  };
+  for (const s of SIDES) {
+    st.sides[s] = { credits: 12, missiles: 1, disrupted: 0, recon: 0, kills: 0, losses: 0 };
+    map.dcs.forEach((d, i) => { if (d.home === s) owner[d.t] = SIDE_ID[s]; });
+    const homes = map.dcs.map((d, i) => i).filter((i) => map.dcs[i].home === s);
+    const roster = ['armor', 'inf', 'inf', 'armor', 'inf', 'drone', 'inf'];
+    roster.forEach((type, k) => { const t = freeTileNear(st, map, map.dcs[homes[k % homes.length]].t, s); if (t >= 0) spawn(st, s, type, t); });
+  }
+  return st;
+}
+
+function spawn(st, side, type, t) {
+  const u = { id: st.nextId++, side, type, t, hp: UNIT[type].hp };
+  st.units.push(u); return u;
+}
+function groundAt(st, t) { return st.units.find((u) => u.t === t && UNIT[u.type].ground && u.hp > 0); }
+function freeTileNear(st, map, t0, side) {
+  const seen = new Set([t0]), q = [t0];
+  while (q.length) {
+    const t = q.shift();
+    if (!groundAt(st, t) && (st.owner[t] === SIDE_ID[side] || t === t0)) return t;
+    if (dist(map.W, t0, t) > 2) continue;
+    for (const v of map._prep.nb[t]) if (!seen.has(v)) { seen.add(v); q.push(v); }
+  }
+  return -1;
+}
+function dcCount(st, side) { return st.dcs.filter((d) => d.owner === SIDE_ID[side]).length; }
+function activeDcs(st, side) { return st.dcs.filter((d) => d.owner === SIDE_ID[side] && d.blackout <= 0).length; }
+function botCapacity(st, side) {
+  const b = 2 + 2 * activeDcs(st, side);
+  return st.sides[side].disrupted > 0 ? Math.floor(b * 0.6) : b;
+}
+function territory(st, side) { let n = 0; for (const o of st.owner) if (o === SIDE_ID[side]) n++; return n; }
+
+// Supply: tiles connected through own territory to an active own datacenter.
+function supplyMap(st, map, side) {
+  const id = SIDE_ID[side], ok = new Uint8Array(map.W * map.H), q = [];
+  map.dcs.forEach((d, i) => { if (st.dcs[i].owner === id && st.dcs[i].blackout <= 0) { ok[d.t] = 1; q.push(d.t); } });
+  while (q.length) { const t = q.pop(); for (const v of map._prep.nb[t]) if (!ok[v] && st.owner[v] === id) { ok[v] = 1; q.push(v); } }
+  return ok;
+}
+
+// Vision / fog of war. Owning datacenters boosts intel (wider radius).
+function visibility(st, map, side) {
+  const vis = new Uint8Array(map.W * map.H);
+  const bonus = Math.floor(dcCount(st, side) / 3) + (st.sides[side].recon > 0 ? 2 : 0);
+  const mark = (t0, r) => {
+    const seen = new Set([t0]); let frontier = [t0]; vis[t0] = 1;
+    for (let k = 0; k < r; k++) { const nx = []; for (const t of frontier) for (const v of map._prep.nb[t]) if (!seen.has(v)) { seen.add(v); vis[v] = 1; nx.push(v); } frontier = nx; }
+  };
+  for (const u of st.units) if (u.side === side && u.hp > 0) mark(u.t, UNIT[u.type].vision + bonus);
+  map.dcs.forEach((d, i) => { if (st.dcs[i].owner === SIDE_ID[side]) mark(d.t, 3 + bonus); });
+  return vis;
+}
+
+// What one commander is allowed to see (sent to AI containers).
+function sideView(st, map, side) {
+  const vis = visibility(st, map, side);
+  return {
+    side, turn: st.turn, maxTurns: st.maxTurns, seed: st.seed, owner: st.owner.slice(), winner: st.winner,
+    units: st.units.filter((u) => u.hp > 0 && (u.side === side || vis[u.t])).map((u) => ({ ...u })),
+    dcs: st.dcs.map((d, i) => (d.owner === SIDE_ID[side] || vis[map.dcs[i].t] ? { ...d } : { owner: d.owner, fw: null, fwMax: null, ids: null, blackout: 0 })),
+    me: { ...st.sides[side], bots: botCapacity(st, side) },
+    enemy: { dcs: dcCount(st, OTHER[side]), territory: territory(st, OTHER[side]) },
+    visible: Array.from(vis),
+  };
+}
+// Turn a side view back into a (belief) state the rules can simulate.
+function stateFromView(view) {
+  const st = { seed: view.seed, turn: view.turn, maxTurns: view.maxTurns, owner: view.owner.slice(), units: view.units.map((u) => ({ ...u })),
+    nextId: 1e6, winner: null, reason: null, events: [], log: [], sides: {},
+    dcs: view.dcs.map((d) => ({ owner: d.owner, fw: d.fw ?? 15, fwMax: d.fwMax ?? 20, ids: d.ids ?? 1, blackout: d.blackout || 0 })) };
+  st.sides[view.side] = { ...view.me };
+  st.sides[OTHER[view.side]] = { credits: 10, missiles: 1, disrupted: 0, recon: 0, kills: 0, losses: 0 };
+  return st;
+}
+function clone(st) {
+  return { ...st, owner: st.owner.slice(), units: st.units.map((u) => ({ ...u })), dcs: st.dcs.map((d) => ({ ...d })),
+    sides: { red: { ...st.sides.red }, blue: { ...st.sides.blue } }, events: [], log: [] };
+}
+
+// Shortest path (Dijkstra-lite over small costs) avoiding enemy ground units except the goal.
+function pathTo(st, map, unit, goal, occ) {
+  if (unit.t === goal) return [];
+  const N = map.W * map.H, prev = new Int32Array(N).fill(-1), cost = new Float32Array(N).fill(1e9);
+  const air = !UNIT[unit.type].ground;
+  const buckets = [[unit.t]]; cost[unit.t] = 0;
+  for (let c = 0; c < buckets.length; c++) {
+    for (const t of buckets[c] || []) {
+      if (cost[t] < c) continue;
+      if (t === goal) { const p = []; let x = goal; while (x !== unit.t) { p.push(x); x = prev[x]; } return p.reverse(); }
+      for (const v of map._prep.nb[t]) {
+        const o = occ && occ.get(v);
+        if (!air && o && o.side !== unit.side && v !== goal) continue;
+        const nc = c + (air ? 1 : TERRAIN[map.terrain[v]].cost);
+        if (nc < cost[v]) { cost[v] = nc; prev[v] = t; (buckets[nc] ||= []).push(v); }
+      }
+    }
+    if (c > 400) break;
+  }
+  return null;
+}
+
+function combat(st, map, att, def, rng) {
+  const ter = TERRAIN[map.terrain[def.t]].def;
+  const dcBonus = map._prep.dcAt.has(def.t) && st.dcs[map._prep.dcAt.get(def.t)].owner === SIDE_ID[def.side] ? 1.2 : 1;
+  const sup = (u) => (st._supply[u.side][u.t] && st.sides[u.side].disrupted <= 0 ? 1 : 0.75);
+  const pw = (u) => UNIT[u.type].atk * (0.5 + 0.5 * u.hp / UNIT[u.type].hp) * sup(u);
+  const dmg = (pw(att) * 1.6 * (0.85 + rng() * 0.3)) / (ter * dcBonus);
+  const counter = pw(def) * 0.7 * (0.85 + rng() * 0.3);
+  def.hp -= dmg; att.hp -= counter;
+  st.events.push({ k: 'battle', t: def.t, from: att.t, side: att.side });
+  for (const u of [def, att]) if (u.hp <= 0) { st.sides[u.side].losses++; st.sides[OTHER[u.side]].kills++; }
+}
+
+function claim(st, map, t, side) {
+  st.owner[t] = SIDE_ID[side];
+  const i = map._prep.dcAt.get(t);
+  if (i !== undefined && st.dcs[i].owner !== SIDE_ID[side]) {
+    const d = st.dcs[i]; d.owner = SIDE_ID[side]; d.fw = Math.ceil(d.fwMax / 2); d.blackout = 0;
+    st.events.push({ k: 'capture', dc: i, side });
+    st.log.push(`${side.toUpperCase()} army seizes ${map.dcs[i].name}`);
+  }
+}
+
+// orders: { red: {...}, blue: {...} } each { moves:[{id,to,strike?}], cyber:[{op,dc?,bots}], strikes:[{t}], builds:[{type,dc}|{upgrade,dc}] }
+function resolveTurn(st, map, orders) {
+  prepareMap(map);
+  if (st.winner) return st;
+  st.turn++; st.events = []; st.log = [];
+  const rng = zetaRng(st.seed, 1000 + st.turn);
+  const O = { red: orders.red || {}, blue: orders.blue || {} };
+  st._supply = { red: supplyMap(st, map, 'red'), blue: supplyMap(st, map, 'blue') };
+
+  // 1) Cyber phase (simultaneous). Bots = compute capacity from owned datacenters.
+  const harden = new Map();
+  const budget = {};
+  for (const s of SIDES) {
+    budget[s] = botCapacity(st, s);
+    for (const c of O[s].cyber || []) {
+      if (c.op !== 'harden') continue;
+      const b = Math.min(c.bots | 0, budget[s]); if (b <= 0 || !st.dcs[c.dc] || st.dcs[c.dc].owner !== SIDE_ID[s]) continue;
+      budget[s] -= b; harden.set(c.dc, (harden.get(c.dc) || 0) + b);
+    }
+  }
+  for (const [i, b] of harden) { const d = st.dcs[i]; d.fw = Math.min(d.fwMax, d.fw + b * 2); }
+  const hacks = [];
+  for (const s of SIDES) for (const c of O[s].cyber || []) {
+    if (c.op === 'harden') continue;
+    const b = Math.min(c.bots | 0, budget[s]); if (b <= 0) continue; budget[s] -= b;
+    hacks.push({ side: s, ...c, bots: b });
+  }
+  for (const h of hacks.sort((a, b) => (a.side === b.side ? 0 : a.side === (st.turn % 2 ? 'red' : 'blue') ? -1 : 1))) {
+    const s = h.side, foe = OTHER[s];
+    const src = nearestOwnDc(st, map, s, h.dc != null ? map.dcs[h.dc]?.t : null);
+    if (h.op === 'hack') {
+      const d = st.dcs[h.dc]; if (!d || d.owner === SIDE_ID[s]) continue;
+      const shield = harden.get(h.dc) || 0;
+      let hits = 0;
+      for (let k = 0; k < h.bots - shield; k++) if (rng() >= d.ids * 0.17) hits++;
+      d.fw -= hits;
+      let ok = false;
+      if (d.fw <= 0) {
+        const guard = groundAt(st, map.dcs[h.dc].t);
+        if (guard && guard.side !== s) { d.blackout = 2; d.fw = 3; st.log.push(`${s.toUpperCase()} hackers black out ${map.dcs[h.dc].name} (troops hold the building)`); }
+        else {
+          const prevOwner = d.owner;
+          d.owner = SIDE_ID[s]; d.fw = Math.ceil(d.fwMax * 0.4); d.blackout = 0; ok = true;
+          st.owner[map.dcs[h.dc].t] = SIDE_ID[s];
+          st.events.push({ k: 'flip', dc: h.dc, side: s });
+          st.log.push(`${s.toUpperCase()} cyber team takes over ${map.dcs[h.dc].name}${prevOwner ? '' : ' (neutral)'}`);
+        }
+      }
+      st.events.push({ k: 'hack', from: src, dc: h.dc, side: s, ok, bots: h.bots });
+    } else if (h.op === 'disrupt') {
+      const idsSum = st.dcs.filter((d) => d.owner === SIDE_ID[foe]).reduce((a, d) => a + d.ids, 0);
+      const p = Math.max(0.05, Math.min(0.9, 0.15 + 0.07 * h.bots - 0.03 * idsSum));
+      const ok = rng() < p;
+      if (ok) { st.sides[foe].disrupted = 2; st.log.push(`${s.toUpperCase()} disrupts ${foe.toUpperCase()} supply & comms`); }
+      const tgt = nearestOwnDc(st, map, foe, null);
+      st.events.push({ k: 'disrupt', from: src, to: tgt, side: s, ok, bots: h.bots });
+    } else if (h.op === 'recon') {
+      st.sides[s].recon = 2;
+    }
+  }
+
+  // 2) Missile strikes (stockpile) — precision fires on a visible tile.
+  for (const s of SIDES) for (const m of O[s].strikes || []) {
+    if (st.sides[s].missiles <= 0) break;
+    st.sides[s].missiles--;
+    const target = groundAt(st, m.t) || st.units.find((u) => u.t === m.t && u.hp > 0);
+    const i = map._prep.dcAt.get(m.t);
+    if (target && target.side !== s) { target.hp -= 7; if (target.hp <= 0) { st.sides[target.side].losses++; st.sides[s].kills++; } }
+    else if (i !== undefined && st.dcs[i].owner !== SIDE_ID[s]) { st.dcs[i].fw = Math.max(0, st.dcs[i].fw - 8); }
+    const from = nearestOwnDc(st, map, s, m.t);
+    st.events.push({ k: 'missile', from: from != null ? map.dcs[from].t : m.t, t: m.t, side: s });
+  }
+  st.units = st.units.filter((u) => u.hp > 0);
+
+  // 3) Movement & combat, interleaved red/blue (initiative alternates each turn).
+  const occ = new Map(); for (const u of st.units) if (UNIT[u.type].ground) occ.set(u.t, u);
+  const first = st.turn % 2 ? 'red' : 'blue';
+  const queues = { red: (O.red.moves || []).slice(), blue: (O.blue.moves || []).slice() };
+  const moved = new Set();
+  let turnSide = first;
+  while (queues.red.length || queues.blue.length) {
+    if (!queues[turnSide].length) turnSide = OTHER[turnSide];
+    const qs = turnSide, mv = queues[qs].shift(); turnSide = OTHER[turnSide];
+    const unit = mv && st.units.find((x) => x.id === mv.id && x.side === qs);
+    if (!unit || unit.hp <= 0 || moved.has(unit.id)) continue;
+    moved.add(unit.id);
+    const spec = UNIT[unit.type];
+    if (mv.to != null && mv.to !== unit.t && map.terrain[mv.to] !== '.') {
+      const path = pathTo(st, map, unit, mv.to, occ) || [];
+      let mp = spec.move;
+      for (const step of path) {
+        const c = spec.ground ? TERRAIN[map.terrain[step]].cost : 1;
+        if (c > mp && mp < spec.move) break; mp -= c;
+        if (spec.ground) {
+          const o = occ.get(step);
+          if (o && o.side !== unit.side) {
+            combat(st, map, unit, o, rng);
+            if (o.hp <= 0) occ.delete(step);
+            if (o.hp <= 0 && unit.hp > 0) { occ.delete(unit.t); unit.t = step; occ.set(step, unit); claim(st, map, step, unit.side); }
+            break;
+          }
+          if (o) break;
+          occ.delete(unit.t); unit.t = step; occ.set(step, unit); claim(st, map, step, unit.side);
+        } else unit.t = step;
+        if (mp <= 0) break;
+      }
+    }
+    if (!spec.ground && unit.hp > 0) { // drone strike
+      const tgt = mv.strike != null ? st.units.find((x) => x.t === mv.strike && x.side !== unit.side && x.hp > 0) : null;
+      if (tgt && dist(map.W, unit.t, tgt.t) <= spec.range) {
+        tgt.hp -= spec.atk * (0.8 + rng() * 0.4);
+        if (tgt.hp <= 0) { st.sides[tgt.side].losses++; st.sides[unit.side].kills++; occ.delete(tgt.t); }
+        // Air defence around enemy datacenters (IDS-linked SAM sites).
+        const near = map.dcs.findIndex((d, i) => st.dcs[i].owner === SIDE_ID[tgt.side] && dist(map.W, d.t, tgt.t) <= 2);
+        if (near >= 0) unit.hp -= 1 + st.dcs[near].ids;
+        st.events.push({ k: 'drone', from: unit.t, t: tgt.t, side: unit.side });
+      }
+    }
+  }
+  st.units = st.units.filter((u) => u.hp > 0);
+
+  // Zone of control: armies claim adjacent uncontested tiles.
+  for (const u of st.units) {
+    if (!UNIT[u.type].ground) continue;
+    for (const v of map._prep.nb[u.t]) {
+      const o = occ.get(v); if (o) continue;
+      if (map._prep.dcAt.has(v)) continue; // datacenters must be entered or hacked
+      if (map._prep.nb[v].some((w) => { const e = occ.get(w); return e && e.side !== u.side; })) continue;
+      st.owner[v] = SIDE_ID[u.side];
+    }
+  }
+  // States: a side holding >60% of a state with no enemy troops in it takes the rest.
+  map._prep.regionTiles.forEach((tiles, r) => {
+    if (!tiles.length) return;
+    for (const s of SIDES) {
+      const id = SIDE_ID[s];
+      const mine = tiles.filter((t) => st.owner[t] === id).length;
+      if (mine / tiles.length <= 0.6 || mine === tiles.length) continue;
+      if (tiles.some((t) => { const e = occ.get(t); return e && e.side !== s; })) continue;
+      for (const t of tiles) if (!map._prep.dcAt.has(t)) st.owner[t] = id;
+    }
+  });
+
+  // 4) Builds & upgrades at owned, powered datacenters.
+  for (const s of SIDES) { const usedDc = new Set(); for (const b of O[s].builds || []) {
+    const d = st.dcs[b.dc]; if (!d || d.owner !== SIDE_ID[s] || d.blackout > 0) continue;
+    if (!b.upgrade) { if (usedDc.has(b.dc)) continue; usedDc.add(b.dc); }
+    const side = st.sides[s];
+    if (b.upgrade === 'ids') { if (d.ids < IDS_MAX && side.credits >= 5) { side.credits -= 5; d.ids++; } continue; }
+    if (b.upgrade === 'firewall') { if (side.credits >= 4 && d.fwMax < 60) { side.credits -= 4; d.fwMax += DC_FW_STEP; d.fw = d.fwMax; } continue; }
+    const spec = UNIT[b.type]; if (!spec || side.credits < spec.cost) continue;
+    const t = spec.ground ? freeTileNear(st, map, map.dcs[b.dc].t, s) : map.dcs[b.dc].t;
+    if (t < 0) continue;
+    if (spec.ground) occ.set(t, null);
+    side.credits -= spec.cost; spawn(st, s, b.type, t);
+  } }
+
+  // 5) Upkeep: supply, attrition, income, timers.
+  for (const s of SIDES) {
+    const sup = supplyMap(st, map, s), side = st.sides[s];
+    for (const u of st.units) if (u.side === s) {
+      if (sup[u.t] && side.disrupted <= 0) u.hp = Math.min(UNIT[u.type].hp, u.hp + 1);
+      else if (!sup[u.t]) u.hp -= 1;
+    }
+    const nUnits = st.units.filter((u) => u.side === s).length;
+    const inc = Math.max(0, 2 + Math.floor(territory(st, s) / 30) + Math.floor(1.5 * activeDcs(st, s)) - Math.floor(nUnits / 5));
+    side.credits += side.disrupted > 0 ? Math.floor(inc * 0.7) : inc;
+    if (st.turn % RULES.missileEvery === 0) side.missiles = Math.min(RULES.missileCap + Math.floor(dcCount(st, s) / 4), side.missiles + 1);
+    side.disrupted = Math.max(0, side.disrupted - 1); side.recon = Math.max(0, side.recon - 1);
+  }
+  for (const u of st.units) if (u.hp <= 0) { st.sides[u.side].losses++; st.sides[OTHER[u.side]].kills++; }
+  st.units = st.units.filter((u) => u.hp > 0);
+  for (const d of st.dcs) { d.blackout = Math.max(0, d.blackout - 1); if (d.owner) d.fw = Math.min(d.fwMax, d.fw + 1); }
+  delete st._supply;
+  checkWin(st, map);
+  return st;
+}
+
+function nearestOwnDc(st, map, side, t) {
+  let best = null, bd = 1e9;
+  map.dcs.forEach((d, i) => { if (st.dcs[i].owner !== SIDE_ID[side]) return; const k = t == null ? i : dist(map.W, d.t, t); if (k < bd) { bd = k; best = i; } });
+  return best;
+}
+
+function score(st, map, side) {
+  return 0.5 * (dcCount(st, side) / map.dcs.length) + 0.5 * (territory(st, side) / map.landCount);
+}
+function checkWin(st, map) {
+  for (const s of SIDES) {
+    const foe = OTHER[s];
+    if (dcCount(st, foe) === 0 && !st.units.some((u) => u.side === foe && UNIT[u.type].ground)) { st.winner = s; st.reason = 'elimination'; return; }
+    if (dcCount(st, s) / map.dcs.length >= RULES.winDcShare && territory(st, s) / map.landCount >= RULES.winTerr) { st.winner = s; st.reason = 'domination'; return; }
+  }
+  if (st.turn >= st.maxTurns) {
+    const a = score(st, map, 'red'), b = score(st, map, 'blue');
+    st.winner = Math.abs(a - b) < 1e-9 ? 'draw' : a > b ? 'red' : 'blue'; st.reason = 'time (score)';
+  }
+}
+
+function stats(st, map) {
+  const o = {};
+  for (const s of SIDES) o[s] = { terr: territory(st, s) / map.landCount, dcs: dcCount(st, s), credits: st.sides[s].credits, bots: botCapacity(st, s),
+    units: st.units.filter((u) => u.side === s).length, missiles: st.sides[s].missiles, kills: st.sides[s].kills, disrupted: st.sides[s].disrupted };
+  return o;
+}
+// Compact frame for viewers / replays.
+function frame(st, map) {
+  return { turn: st.turn, owner: st.owner.join(''), units: st.units.map((u) => [u.id, u.side === 'red' ? 1 : 2, u.type, u.t, Math.round(u.hp * 10) / 10]),
+    dcs: st.dcs.map((d) => [d.owner, d.fw, d.fwMax, d.ids, d.blackout]), stats: stats(st, map), events: st.events, log: st.log, winner: st.winner, reason: st.reason };
+}
+
+module.exports = { SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,
+  pathTo, groundAt, dcCount, territory, botCapacity, score, stats, frame, checkWin, nearestOwnDc };

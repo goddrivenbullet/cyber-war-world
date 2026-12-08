@@ -1,0 +1,201 @@
+{
+  "summary": {
+    "kind": "fractal",
+    "size": 60,
+    "depth": 2,
+    "n": 20,
+    "doctrines": {
+      "cyber": 10,
+      "ground": 10,
+      "draw": 0
+    },
+    "sides": {
+      "red": 16,
+      "blue": 4
+    },
+    "avgTurns": 31.8,
+    "seconds": 200.2
+  },
+  "games": [
+    {
+      "seed": 1,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 25
+    },
+    {
+      "seed": 1,
+      "red": "ground",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 24
+    },
+    {
+      "seed": 2,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "blue",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 52
+    },
+    {
+      "seed": 2,
+      "red": "ground",
+      "blue": "cyber",
+      "winner": "blue",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 34
+    },
+    {
+      "seed": 3,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "blue",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 23
+    },
+    {
+      "seed": 3,
+      "red": "ground",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 35
+    },
+    {
+      "seed": 4,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 36
+    },
+    {
+      "seed": 4,
+      "red": "ground",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 32
+    },
+    {
+      "seed": 5,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 24
+    },
+    {
+      "seed": 5,
+      "red": "ground",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 23
+    },
+    {
+      "seed": 6,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 58
+    },
+    {
+      "seed": 6,
+      "red": "ground",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 25
+    },
+    {
+      "seed": 7,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 32
+    },
+    {
+      "seed": 7,
+      "red": "ground",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 24
+    },
+    {
+      "seed": 8,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 47
+    },
+    {
+      "seed": 8,
+      "red": "ground",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 22
+    },
+    {
+      "seed": 9,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 21
+    },
+    {
+      "seed": 9,
+      "red": "ground",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "ground",
+      "reason": "domination",
+      "turns": 22
+    },
+    {
+      "seed": 10,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 35
+    },
+    {
+      "seed": 10,
+      "red": "ground",
+      "blue": "cyber",
+      "winner": "blue",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 42
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+#1 seed=1 red=cyber blue=ground -> BLUE (ground) domination T25
+#2 seed=1 red=ground blue=cyber -> RED (ground) domination T20
+#3 seed=2 red=cyber blue=ground -> RED (cyber) domination T45
+#4 seed=2 red=ground blue=cyber -> RED (ground) domination T23
+#5 seed=3 red=cyber blue=ground -> BLUE (ground) domination T23
+#6 seed=3 red=ground blue=cyber -> BLUE (cyber) domination T41
+#7 seed=4 red=cyber blue=ground -> BLUE (ground) domination T36
+#8 seed=4 red=ground blue=cyber -> RED (ground) domination T18
+#9 seed=5 red=cyber blue=ground -> RED (cyber) domination T24
+#10 seed=5 red=ground blue=cyber -> RED (ground) domination T19
+#11 seed=6 red=cyber blue=ground -> RED (cyber) domination T23
+#12 seed=6 red=ground blue=cyber -> RED (ground) domination T17
+#13 seed=7 red=cyber blue=ground -> RED (cyber) domination T48
+#14 seed=7 red=ground blue=cyber -> BLUE (cyber) domination T32
+#15 seed=8 red=cyber blue=ground -> BLUE (ground) domination T48
+#16 seed=8 red=ground blue=cyber -> RED (ground) domination T17
+#17 seed=9 red=cyber blue=ground -> BLUE (ground) domination T43
+#18 seed=9 red=ground blue=cyber -> RED (ground) domination T28
+#19 seed=10 red=cyber blue=ground -> BLUE (ground) domination T39
+#20 seed=10 red=ground blue=cyber -> BLUE (cyber) domination T41
+
+SUMMARY {"kind":"us","size":40,"depth":2,"n":20,"doctrines":{"cyber":7,"ground":13,"draw":0},"sides":{"red":11,"blue":9},"avgTurns":30.5,"seconds":52}
+cyber: 35%  ground: 65%  draws: 0

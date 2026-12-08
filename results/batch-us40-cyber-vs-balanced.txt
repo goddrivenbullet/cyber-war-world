@@ -1,0 +1,23 @@
+#1 seed=1 red=cyber blue=balanced -> BLUE (balanced) domination T39
+#2 seed=1 red=balanced blue=cyber -> RED (balanced) domination T17
+#3 seed=2 red=cyber blue=balanced -> BLUE (balanced) domination T39
+#4 seed=2 red=balanced blue=cyber -> RED (balanced) domination T16
+#5 seed=3 red=cyber blue=balanced -> BLUE (balanced) domination T33
+#6 seed=3 red=balanced blue=cyber -> BLUE (cyber) domination T33
+#7 seed=4 red=cyber blue=balanced -> RED (cyber) domination T33
+#8 seed=4 red=balanced blue=cyber -> RED (balanced) domination T15
+#9 seed=5 red=cyber blue=balanced -> RED (cyber) domination T35
+#10 seed=5 red=balanced blue=cyber -> RED (balanced) domination T21
+#11 seed=6 red=cyber blue=balanced -> BLUE (balanced) domination T59
+#12 seed=6 red=balanced blue=cyber -> RED (balanced) domination T17
+#13 seed=7 red=cyber blue=balanced -> BLUE (balanced) domination T35
+#14 seed=7 red=balanced blue=cyber -> BLUE (cyber) domination T17
+#15 seed=8 red=cyber blue=balanced -> RED (cyber) domination T29
+#16 seed=8 red=balanced blue=cyber -> RED (balanced) domination T32
+#17 seed=9 red=cyber blue=balanced -> RED (cyber) domination T43
+#18 seed=9 red=balanced blue=cyber -> RED (balanced) domination T23
+#19 seed=10 red=cyber blue=balanced -> BLUE (balanced) domination T45
+#20 seed=10 red=balanced blue=cyber -> BLUE (cyber) domination T35
+
+SUMMARY {"kind":"us","size":40,"depth":2,"n":20,"doctrines":{"cyber":7,"balanced":13,"draw":0},"sides":{"red":11,"blue":9},"avgTurns":30.8,"seconds":50.1}
+cyber: 35%  balanced: 65%  draws: 0

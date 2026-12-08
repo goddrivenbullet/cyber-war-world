@@ -1,0 +1,58 @@
+{
+  "matches": [
+    {
+      "file": "matches/fractal40-seed5-cyber-vs-ground.json",
+      "title": "fractal40 · seed 5 · cyber vs ground → BLUE (T36)",
+      "seed": 5,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "blue",
+      "turns": 36,
+      "bytes": 112918,
+      "gzipBytes": 13126
+    },
+    {
+      "file": "matches/match-us40-seed12-cyber-vs-ground-mxeavs6k.json",
+      "title": "us40 · seed 12 · cyber vs ground → RED (T37)",
+      "seed": 12,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "red",
+      "turns": 37,
+      "bytes": 119435,
+      "gzipBytes": 13017
+    },
+    {
+      "file": "matches/match-us40-seed2-cyber-vs-ground-mxe9yicy.json",
+      "title": "us40 · seed 2 · cyber vs ground → RED (T45)",
+      "seed": 2,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "red",
+      "turns": 45,
+      "bytes": 156582,
+      "gzipBytes": 18749
+    },
+    {
+      "file": "matches/match-us40-seed5-cyber-vs-ground-mxeaey3q.json",
+      "title": "us40 · seed 5 · cyber vs ground → RED (T24)",
+      "seed": 5,
+      "red": "cyber",
+      "blue": "ground",
+      "winner": "red",
+      "turns": 24,
+      "bytes": 80138,
+      "gzipBytes": 10173
+    }
+  ],
+  "feeds": [
+    {
+      "file": "feeds/sample-range-events.jsonl",
+      "title": "Range feed · sample-range-events.jsonl"
+    },
+    {
+      "file": "feeds/bloch-bb84_lane_events.jsonl",
+      "title": "Range feed · bloch-bb84_lane_events.jsonl"
+    }
+  ]
+}

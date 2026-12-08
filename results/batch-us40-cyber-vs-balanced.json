@@ -1,0 +1,201 @@
+{
+  "summary": {
+    "kind": "us",
+    "size": 40,
+    "depth": 2,
+    "n": 20,
+    "doctrines": {
+      "cyber": 7,
+      "balanced": 13,
+      "draw": 0
+    },
+    "sides": {
+      "red": 11,
+      "blue": 9
+    },
+    "avgTurns": 30.8,
+    "seconds": 50.1
+  },
+  "games": [
+    {
+      "seed": 1,
+      "red": "cyber",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 39
+    },
+    {
+      "seed": 1,
+      "red": "balanced",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 17
+    },
+    {
+      "seed": 2,
+      "red": "cyber",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 39
+    },
+    {
+      "seed": 2,
+      "red": "balanced",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 16
+    },
+    {
+      "seed": 3,
+      "red": "cyber",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 33
+    },
+    {
+      "seed": 3,
+      "red": "balanced",
+      "blue": "cyber",
+      "winner": "blue",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 33
+    },
+    {
+      "seed": 4,
+      "red": "cyber",
+      "blue": "balanced",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 33
+    },
+    {
+      "seed": 4,
+      "red": "balanced",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 15
+    },
+    {
+      "seed": 5,
+      "red": "cyber",
+      "blue": "balanced",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 35
+    },
+    {
+      "seed": 5,
+      "red": "balanced",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 21
+    },
+    {
+      "seed": 6,
+      "red": "cyber",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 59
+    },
+    {
+      "seed": 6,
+      "red": "balanced",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 17
+    },
+    {
+      "seed": 7,
+      "red": "cyber",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 35
+    },
+    {
+      "seed": 7,
+      "red": "balanced",
+      "blue": "cyber",
+      "winner": "blue",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 17
+    },
+    {
+      "seed": 8,
+      "red": "cyber",
+      "blue": "balanced",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 29
+    },
+    {
+      "seed": 8,
+      "red": "balanced",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 32
+    },
+    {
+      "seed": 9,
+      "red": "cyber",
+      "blue": "balanced",
+      "winner": "red",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 43
+    },
+    {
+      "seed": 9,
+      "red": "balanced",
+      "blue": "cyber",
+      "winner": "red",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 23
+    },
+    {
+      "seed": 10,
+      "red": "cyber",
+      "blue": "balanced",
+      "winner": "blue",
+      "winnerDoctrine": "balanced",
+      "reason": "domination",
+      "turns": 45
+    },
+    {
+      "seed": 10,
+      "red": "balanced",
+      "blue": "cyber",
+      "winner": "blue",
+      "winnerDoctrine": "cyber",
+      "reason": "domination",
+      "turns": 35
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bearded Skulls Conquest · Cyber War</title>
+<link rel="icon" href="logo.jpg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="logo.jpg" alt="Bearded Skulls" class="logo">
+  <div class="title"><b>BEARDED SKULLS CONQUEST</b><span>CYBER WAR · AI vs AI</span></div>
+  <div class="src">
+    <select id="matchSel" title="Recorded matches"></select>
+    <label class="file">Open file<input type="file" id="fileIn" accept=".json,.jsonl"></label>
+    <span id="mode" class="pill">—</span>
+  </div>
+</header>
+<main>
+  <section class="board"><canvas id="cv"></canvas><div id="banner" class="banner hidden"></div></section>
+  <aside>
+    <div class="score">
+      <div class="team red"><div class="name">RED <small id="redDoc"></small></div><div class="big" id="redDc">0</div><div class="lbl">datacenters</div><div class="row" id="redRow"></div></div>
+      <div class="vs"><div id="turn">T0</div><small>turn</small></div>
+      <div class="team blue"><div class="name">BLUE <small id="blueDoc"></small></div><div class="big" id="blueDc">0</div><div class="lbl">datacenters</div><div class="row" id="blueRow"></div></div>
+    </div>
+    <div class="terrbar"><div id="terrRed"></div><div id="terrBlue"></div></div>
+    <h3>Battle log</h3>
+    <ul id="log"></ul>
+    <div class="legend">
+      <span><i class="g dc"></i>Datacenter (bar = firewall HP, pips = IDS)</span>
+      <span><i class="g arc"></i>Cyber attack (glowing arc)</span>
+      <span><i class="g shot"></i>Missile / drone strike</span>
+      <span><i class="g front"></i>Front line</span>
+    </div>
+  </aside>
+</main>
+<footer>
+  <button id="first" title="Start">⏮</button><button id="prev" title="Step back">◀</button>
+  <button id="play" title="Play/Pause">▶</button><button id="next" title="Step">▶︎|</button><button id="last" title="End / live">⏭</button>
+  <input type="range" id="scrub" min="0" max="0" value="0">
+  <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+  <span id="pos" class="dim"></span>
+</footer>
+<script src="config.js"></script>
+<script src="render.js"></script>
+<script src="range.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
