@@ -15,13 +15,14 @@
   function setScene(s, mode) { scene = s; rep = null; fi = 0; anim = 0; $('mode').textContent = mode; $('redDoc').textContent = ''; $('blueDoc').textContent = ''; $('log').innerHTML = ''; logUpTo = -1; updateHud(); }
 
   let logUpTo = -1;
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function addLog(html, cls) { const li = document.createElement('li'); li.innerHTML = html; if (cls) li.className = cls; $('log').prepend(li); while ($('log').children.length > 120) $('log').lastChild.remove(); }
   function rebuildLog() { $('log').innerHTML = ''; logUpTo = -1; pushLog(); }
   function pushLog() {
     if (logUpTo > fi) { rebuildLog(); return; }
     for (let k = logUpTo + 1; k <= fi; k++) {
-      if (rep) { const f = rep.frames[k]; for (const l of f.log || []) addLog(`<b>T${f.turn}</b> ${l}`, l.startsWith('RED') ? 'r' : l.startsWith('BLUE') ? 'b' : ''); }
-      else if (scene) for (const e of scene.steps[k].events) if (e.type !== 'node') addLog(RG.describe(e), e.by === 'red' ? 'r' : e.by === 'blue' ? 'b' : '');
+      if (rep) { const f = rep.frames[k]; for (const l of f.log || []) addLog(`<b>T${esc(f.turn)}</b> ${esc(l)}`, l.startsWith('RED') ? 'r' : l.startsWith('BLUE') ? 'b' : ''); }
+      else if (scene) for (const e of scene.steps[k].events) if (e.type !== 'node') addLog(esc(RG.describe(e)), e.by === 'red' ? 'r' : e.by === 'blue' ? 'b' : '');
     }
     logUpTo = fi;
   }
@@ -35,7 +36,7 @@
       $('redRow').textContent = row(s.red); $('blueRow').textContent = row(s.blue);
       $('terrRed').style.width = pct(s.red.terr); $('terrBlue').style.width = pct(s.blue.terr);
       const b = $('banner');
-      if (f.winner) { b.classList.remove('hidden'); b.innerHTML = (f.winner === 'draw' ? 'DRAW' : f.winner.toUpperCase() + ' WINS') + `<small>${f.reason} · turn ${f.turn}</small>`; b.style.color = f.winner === 'red' ? 'var(--red)' : f.winner === 'blue' ? 'var(--blue)' : 'var(--gold)'; }
+      if (f.winner) { b.classList.remove('hidden'); b.innerHTML = (f.winner === 'draw' ? 'DRAW' : f.winner.toUpperCase() + ' WINS') + `<small>${esc(f.reason)} · turn ${esc(f.turn)}</small>`; b.style.color = f.winner === 'red' ? 'var(--red)' : f.winner === 'blue' ? 'var(--blue)' : 'var(--gold)'; }
       else b.classList.add('hidden');
     } else if (scene) {
       const st = scene.steps[fi]; const ns = Object.values(st.nodes); const c = (t) => ns.filter((x) => x.team === t).length;
@@ -80,13 +81,12 @@
     else { const r = JSON.parse(text); setRep(r, 'replay · seed ' + r.meta.seed + ' · ' + r.meta.red + ' vs ' + r.meta.blue); }
     playing = true; $('play').textContent = '⏸';
   }
-  $('fileIn').onchange = async (e) => { const f = e.target.files[0]; if (f) loadText(await f.text(), f.name); };
 
   async function initIndex() {
     try {
       const idx = await (await fetch(CFG.matchesIndex || 'matches/index.json')).json();
       const sel = $('matchSel'); sel.innerHTML = (CFG.live ? '<option value="__live">● Live match</option>' : '') +
-        idx.matches.map((m) => `<option value="${m.file}">${m.title}</option>`).join('') + (idx.feeds || []).map((m) => `<option value="${m.file}">${m.title}</option>`).join('');
+        idx.matches.map((m) => `<option value="${esc(m.file)}">${esc(m.title)}</option>`).join('') + (idx.feeds || []).map((m) => `<option value="${esc(m.file)}">${esc(m.title)}</option>`).join('');
       sel.onchange = () => { if (sel.value === '__live') connectLive(); else { closeLive(); loadUrl(sel.value); } };
       return idx;
     } catch (e) { $('matchSel').innerHTML = CFG.live ? '<option value="__live">● Live match</option>' : '<option>no index</option>'; return null; }
