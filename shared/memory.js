@@ -5,6 +5,8 @@
 // hard-clamped to BOUNDS around the doctrine's base values, so memory can refine a doctrine but
 // never drift into nonsense. Weights feed ai.js (heuristic) and a short summary feeds the LLM prompt.
 const fs = require('fs'), path = require('path');
+const DZ = require('./designs');
+const MAX_DESIGNS = 6;
 
 const BOUNDS = { offense: 0.15, upgrades: 0.2, wDc: 0.3, wTerr: 0.3, disruptBias: 0.15, armorShift: 0.15 };
 const KEYS = Object.keys(BOUNDS);
@@ -13,7 +15,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const zeroW = () => Object.fromEntries(KEYS.map((k) => [k, 0]));
 
 function dir(env = process.env) { return env.MEMORY_DIR || path.join(__dirname, '..', 'data', 'memory'); }
-function blank(side) { return { version: 1, side, matches: 0, wins: 0, losses: 0, draws: 0, byDoctrine: {}, lessons: [] }; }
+function blank(side) { return { version: 2, side, matches: 0, wins: 0, losses: 0, draws: 0, byDoctrine: {}, lessons: [], designs: [] }; }
 
 function sanitize(raw, side) {
   const m = blank(side);
@@ -26,6 +28,9 @@ function sanitize(raw, side) {
     m.byDoctrine[d] = { weights: w, lastDelta: ld, wins: Math.max(0, r.wins | 0), losses: Math.max(0, r.losses | 0), draws: Math.max(0, r.draws | 0), lostHack: Math.max(0, r.lostHack | 0), lostSeize: Math.max(0, r.lostSeize | 0) };
   }
   if (Array.isArray(raw.lessons)) m.lessons = raw.lessons.slice(-5).map((l) => String(l).slice(0, 140));
+  // Remembered designs are re-validated by the physics on every load; anything invalid is dropped.
+  if (Array.isArray(raw.designs)) m.designs = raw.designs.slice(0, MAX_DESIGNS).filter((d) => d && d.spec && JSON.stringify(d.spec).length < 4000 && DZ.check(d.spec).ok)
+    .map((d) => ({ spec: d.spec, role: DZ.stats(d.spec).role, fielded: Math.max(0, d.fielded | 0), wins: Math.max(0, d.wins | 0), score: Number.isFinite(d.score) ? d.score : 0 }));
   return m;
 }
 function load(side, d = dir()) {
@@ -70,7 +75,20 @@ function summary(mem, doctrine) {
   return `record ${mem.wins}W-${mem.losses}L-${mem.draws}D; last: ${mem.lessons[mem.lessons.length - 1] || 'n/a'}${w ? '; tuned ' + w : ''}`.slice(0, 220);
 }
 // Convenience: what ai.js / agents consume.
-function forAI(mem, doctrine) { return { weights: weightsFor(mem, doctrine), summary: summary(mem, doctrine) }; }
+function forAI(mem, doctrine) { return { weights: weightsFor(mem, doctrine), summary: summary(mem, doctrine), designs: (mem && mem.designs || []).map((d) => ({ spec: d.spec, role: d.role })) }; }
+// Keep the side's best fielded designs (by how often they were built, wins and value per credit).
+function rememberDesigns(mem, st, side) {
+  if (!st.lib || !st.built) return mem;
+  const won = st.winner === side ? 1 : 0, list = [...(mem.designs || [])];
+  for (const [id, n] of Object.entries(st.built[side] || {})) {
+    const d = st.lib[side][id]; if (!d || d.origin === 'starting' || !n) continue;
+    const key = JSON.stringify(d.spec); let e = list.find((x) => JSON.stringify(x.spec) === key);
+    if (!e) { e = { spec: d.spec, role: d.s.role, fielded: 0, wins: 0, score: 0 }; list.push(e); }
+    e.fielded += n; e.wins += won; e.score = DZ.value(d.s) * (1 + 0.2 * Math.log2(1 + e.fielded)) * (1 + 0.3 * e.wins);
+  }
+  mem.designs = list.sort((a, b) => b.score - a.score).slice(0, MAX_DESIGNS);
+  return mem;
+}
 
 // Update both sides after a finished match state (rules.js state) and persist.
 function recordMatch(st, doctrines, d = dir()) {
@@ -79,8 +97,9 @@ function recordMatch(st, doctrines, d = dir()) {
     const outcome = st.winner === 'draw' ? 'draw' : st.winner === side ? 'win' : 'loss';
     const mem = load(side, d);
     update(mem, { doctrine: doctrines[side], outcome, lost: st.lost ? st.lost[side] : { hack: 0, seize: 0 }, turns: st.turn, reason: st.reason });
+    rememberDesigns(mem, st, side);
     save(mem, d); out[side] = mem;
   }
   return out;
 }
-module.exports = { BOUNDS, load, save, update, sanitize, weightsFor, summary, forAI, recordMatch, dir, blank };
+module.exports = { rememberDesigns, BOUNDS, load, save, update, sanitize, weightsFor, summary, forAI, recordMatch, dir, blank };

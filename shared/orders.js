@@ -5,19 +5,21 @@
 //   moves:   [{ id: <unit id>, to: <tile index>, strike?: <tile index> }],   // strike = drone target
 //   cyber:   [{ op: 'hack'|'harden'|'disrupt'|'recon', dc?: <datacenter index>, bots: <int >= 0> }],
 //   strikes: [{ t: <tile index> }],                                          // missile strikes (stockpile)
-//   builds:  [{ type: 'inf'|'armor'|'drone', dc: <i> } | { upgrade: 'ids'|'firewall', dc: <i> }]
+//   builds:  [{ design: <design id in your library, e.g. 'armor' or 'x3'>, dc: <i> } | { type: <same>, dc } | { upgrade: 'ids'|'firewall', dc: <i> }]
+//   research:[{ spec: <design spec, see docs-dev/PHYSICS.md>, parent?: <design id> }]   // at most one per turn
 // }
-const { UNIT, SIDE_ID } = require('./rules');
+const { SIDE_ID } = require('./rules');
+const DZ = require('./designs');
 const CYBER_OPS = ['hack', 'harden', 'disrupt', 'recon'];
 const isInt = (v) => Number.isInteger(v);
 
 function validateOrders(raw, st, map, side) {
-  const errors = [], out = { moves: [], cyber: [], strikes: [], builds: [] };
+  const errors = [], out = { moves: [], cyber: [], strikes: [], builds: [], research: [] };
   if (raw == null) return { orders: out, errors };
   if (typeof raw !== 'object' || Array.isArray(raw)) return { orders: out, errors: ['orders must be an object'] };
   const N = map.W * map.H, own = SIDE_ID[side];
   const tileOk = (t) => isInt(t) && t >= 0 && t < N && map.terrain[t] !== '.';
-  for (const k of Object.keys(raw)) if (!['moves', 'cyber', 'strikes', 'builds'].includes(k)) errors.push(`unknown field ${k}`);
+  for (const k of Object.keys(raw)) if (!['moves', 'cyber', 'strikes', 'builds', 'research'].includes(k)) errors.push(`unknown field ${k}`);
   const arr = (k) => (Array.isArray(raw[k]) ? raw[k] : (raw[k] == null ? [] : (errors.push(`${k} must be an array`), [])));
   const movedIds = new Set();
   for (const m of arr('moves').slice(0, 500)) {
@@ -52,7 +54,15 @@ function validateOrders(raw, st, map, side) {
     if (!b || !isInt(b.dc) || !st.dcs[b.dc]) { errors.push('build: bad datacenter'); continue; }
     if (st.dcs[b.dc].owner !== own) { errors.push('build: datacenter is not yours'); continue; }
     if (b.upgrade != null) { if (!['ids', 'firewall'].includes(b.upgrade)) { errors.push('build: bad upgrade'); continue; } out.builds.push({ upgrade: b.upgrade, dc: b.dc }); }
-    else { if (!UNIT[b.type]) { errors.push('build: bad unit type'); continue; } out.builds.push({ type: b.type, dc: b.dc }); }
+    else { const id = b.design ?? b.type; const lib = (st.lib && st.lib[side]) || DZ.baseLibrary(); if (typeof id !== 'string' || !lib[id]) { errors.push(`build: design ${id} is not in your library`); continue; } out.builds.push({ design: id, dc: b.dc }); }
+  }
+  for (const r of arr('research').slice(0, 5)) {
+    if (out.research.length) { errors.push('research: one new project per turn'); break; }
+    if (!r || typeof r.spec !== 'object' || r.spec === null) { errors.push('research: spec object required'); continue; }
+    if (JSON.stringify(r.spec).length > 4000) { errors.push('research: spec too large'); continue; }
+    const v = DZ.check(r.spec);
+    if (!v.ok) { errors.push(`research rejected: ${v.reasons.join('; ')}`); continue; }
+    out.research.push({ spec: r.spec, ...(typeof r.parent === 'string' ? { parent: r.parent.slice(0, 16) } : {}), ...(typeof r.origin === 'string' ? { origin: r.origin.slice(0, 16) } : {}) });
   }
   return { orders: out, errors };
 }

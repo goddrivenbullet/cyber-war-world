@@ -43,3 +43,18 @@ test('memory weights change the heuristic deterministically and are bounded by t
   assert.deepEqual(a.orders, b.orders);
   assert.equal(a.doctrine, 'balanced');
 });
+
+test('memory keeps fielded designs, re-validates them on load and drops impossible ones', () => {
+  const DZ = require('../shared/designs');
+  const os = require('os'), fs = require('fs'), path = require('path');
+  const good = JSON.parse(JSON.stringify(DZ.BASE_SPECS.armor)); good.armor.thicknessMm = 480; good.name = 'remembered tank';
+  const st = { winner: 'red', lib: { red: { ...DZ.baseLibrary(), x1: { id: 'x1', name: 'remembered tank', spec: good, s: DZ.stats(good), origin: 'mutation' } }, blue: DZ.baseLibrary() }, built: { red: { x1: 3, armor: 2 }, blue: {} } };
+  const mem = Mem.rememberDesigns(Mem.blank('red'), st, 'red');
+  assert.equal(mem.designs.length, 1); assert.equal(mem.designs[0].fielded, 3);
+  const bad = { ...good, claims: { speedKmh: 1e12 } };
+  const raw = { ...mem, designs: [...mem.designs, { spec: bad }] };
+  const back = Mem.sanitize(JSON.parse(JSON.stringify(raw)), 'red');
+  assert.equal(back.designs.length, 1, 'impossible design dropped');
+  assert.equal(Mem.forAI(back, 'ground').designs.length, 1);
+  void os; void fs; void path;
+});

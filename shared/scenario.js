@@ -20,7 +20,7 @@ function validateScenario(sc) {
   for (const s of ['red', 'blue']) {
     const f = sc.forces && sc.forces[s];
     if (f != null && !Array.isArray(f)) errors.push(`forces.${s} must be an array`);
-    for (const u of f || []) { if (!R.UNIT[u.type]) errors.push(`forces.${s}: unknown unit type ${u.type}`); if (!Number.isInteger(u.t) || u.t < 0) errors.push(`forces.${s}: bad tile`); }
+    for (const u of f || []) { if (!R.UNIT[u.type]) errors.push(`forces.${s}: unknown starting design ${u.type} (inf | armor | drone)`); if (!Number.isInteger(u.t) || u.t < 0) errors.push(`forces.${s}: bad tile`); }
   }
   for (const o of sc.objectives || []) if (!['hold', 'destroy'].includes(o.type)) errors.push(`objective type must be hold | destroy`);
   for (const v of sc.victory || []) if (!['elimination', 'hold_by_turn', 'destroy_target'].includes(v.type)) errors.push(`victory type ${v.type} unknown`);
@@ -60,7 +60,7 @@ function newScenarioGame(sc) {
     st.units = [];
     for (const s of ['red', 'blue']) for (const u of (sc.forces[s] || [])) {
       if (map.terrain[u.t] === '.') continue;
-      const unit = { id: st.nextId++, side: s, type: u.type, t: u.t, hp: u.hp ?? R.UNIT[u.type].hp };
+      const unit = { id: st.nextId++, side: s, type: R.UNIT[u.type].role, d: u.type, t: u.t, hp: u.hp ?? R.UNIT[u.type].hp };
       st.units.push(unit);
     }
     if (sc.startOwner) for (const [t, side] of Object.entries(sc.startOwner)) st.owner[+t] = side === 'red' ? 1 : side === 'blue' ? 2 : 0;

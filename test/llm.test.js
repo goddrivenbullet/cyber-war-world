@@ -68,3 +68,21 @@ test('deterministic when the LLM is off', () => {
   const a = runMatch({ seed: 6, maxTurns: 30, record: false }), b = runMatch({ seed: 6, maxTurns: 30, record: false });
   assert.equal(a.winner, b.winner); assert.equal(a.turns, b.turns);
 });
+
+test('LLM design proposals are validated by the physics before use (valid accepted, FTL rejected)', async () => {
+  const { start } = require('../tools/fake-llm');
+  const { StrategyAdvisor } = require('../shared/llm');
+  const R = require('../shared/rules'); const { generateMap } = require('../shared/gen');
+  const map = generateMap({ size: 30, seed: 2 }); const st = R.newGame(map, { seed: 2 });
+  const srv = await start(0);
+  try {
+    const logs = []; const adv = new StrategyAdvisor({ enabled: true, backend: 'ollama', base: `http://127.0.0.1:${srv.port}`, model: 'fake', timeoutMs: 2000, every: 5, temperature: 0 }, (m) => logs.push(m));
+    adv.maybeDesign(R.sideView(st, map, 'red'), { doctrine: 'ground' });
+    for (let i = 0; i < 50 && adv.designInflight; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(adv.design, logs.join('\n')); assert.equal(adv.design.name, 'Fake LLM light tank');
+    process.env.FAKE_LLM_DESIGN = 'ftl'; adv.design = null; adv.lastDesign = null;
+    adv.maybeDesign(R.sideView(st, map, 'red'), { doctrine: 'ground' });
+    for (let i = 0; i < 50 && adv.designInflight; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(adv.design, null); assert.ok(logs.some((l) => /rejected by physics: .*faster than light/.test(l)), logs.join('\n'));
+  } finally { delete process.env.FAKE_LLM_DESIGN; srv.srv.close(); }
+});

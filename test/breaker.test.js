@@ -32,8 +32,23 @@ test('breaker stages ramp with stalled turns and reset when progress resumes', (
   const r1 = st.brk.zoneR;
   st.turn = BK.BRK.turns + 3 * BK.BRK.step; BK.updateProgress(st, map, 0, terr); assert.equal(st.brk.level, 4);
   assert.ok(st.brk.zoneR < r1, 'safe zone shrinks');
-  st.turn++; BK.updateProgress(st, map, 1, terr); // a kill or capture
+  st.turn++; BK.updateProgress(st, map, 1, terr); // a single traded kill is not net progress
+  assert.equal(st.brk.level, 4, 'churn does not reset');
+  const blue = st.units.filter((u) => u.side === 'blue'); for (const u of blue.slice(0, Math.ceil(blue.length / 2))) u.hp = 0; // blue loses half its army
+  st.turn++; BK.updateProgress(st, map, 2, terr);
   assert.equal(st.brk.level, 0); assert.equal(st.brk.zoneR, null);
+});
+
+test('net progress: kill-trading churn that is rebuilt never resets the breaker, a lasting capture does', () => {
+  const map = generateMap({ size: 40, seed: 5 }); const st = R.newGame(map, { seed: 5 });
+  const terr = { red: R.territory(st, 'red'), blue: R.territory(st, 'blue') };
+  const u = st.units.find((x) => x.side === 'blue'), hp0 = u.hp;
+  for (let t = 1; t <= BK.BRK.turns + 20; t++) { st.turn = t; u.hp = t % 2 ? 1 : hp0; BK.updateProgress(st, map, t, terr); } // dies and is replaced every turn
+  assert.ok(st.brk.level >= 3, `level ${st.brk.level}`);
+  const d = st.dcs.find((x) => x.owner === 2); d.owner = 1; st.turn++; BK.updateProgress(st, map, 0, terr);
+  assert.equal(st.brk.level, 0, 'a capture that gives a side more datacenters than ever is progress');
+  d.owner = 2; st.turn++; BK.updateProgress(st, map, 0, terr); d.owner = 1; st.turn++; BK.updateProgress(st, map, 0, terr);
+  assert.equal(st.brk.last, st.turn - 2, 'retaking the same datacenter back and forth is not new progress');
 });
 
 test('breaker is symmetric: colour-swapped deadlock is decided the same way', () => {

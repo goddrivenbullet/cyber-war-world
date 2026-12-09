@@ -29,8 +29,8 @@ async function playMatch(map, seed, memory, advisors) {
     const orders = {};
     for (const s of R.SIDES) {
       const v = R.sideView(st, map, s), adv = advisors[s], mem = memory[s];
-      if (adv) { adv.maybeAsk(v, map, { doctrine: DOC[s], memory: mem && mem.summary }); await new Promise((r) => setTimeout(r, 20)); }
-      orders[s] = AI.decide(v, map, { doctrine: DOC[s], depth: DEPTH, memory: mem, hint: adv ? adv.hint : null }).orders;
+      if (adv) { adv.maybeAsk(v, map, { doctrine: DOC[s], memory: mem && mem.summary }); adv.maybeDesign(v, { doctrine: DOC[s] }); await new Promise((r) => setTimeout(r, 20)); }
+      orders[s] = AI.decide(v, map, { doctrine: DOC[s], depth: DEPTH, memory: mem, hint: adv ? adv.hint : null, designHint: adv ? adv.design || null : null }).orders;
     }
     R.resolveTurn(st, map, orders); frames.push(R.frame(st, map));
   }

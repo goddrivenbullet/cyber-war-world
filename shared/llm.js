@@ -104,4 +104,36 @@ StrategyAdvisor.prototype.suggestMap = async function (ctx) {
     return extractJson(ollama ? j.message?.content : j.choices?.[0]?.message?.content);
   } catch (e) { return null; } finally { clearTimeout(timer); }
 };
-module.exports = { config, StrategyAdvisor, summarize, validate, extractJson };
+// Optional: ask the model for a new unit DESIGN (engineering proposal). Non-blocking. The proposal is
+// clamped to BOUNDS and must pass the same physics validator as every other design (shared/physics.js);
+// rejected proposals are logged with the validator's reason and dropped.
+const DESIGN_SYS = 'You are a military engineer in a sealed war simulation. Propose ONE improved unit design as JSON only, same shape as the example, ' +
+  'changing a few numbers. Real physics is enforced (energy and mass conservation, power-to-weight speed, drag, thermal and rocket limits), so be realistic. ' +
+  'Keys: name, domain (land|sea|air|space|cyber|structure), mobility (wheeled|tracked|legs, land only), power {source: diesel|turbine|jet|battery|nuclear|solar|grid|chemical_rocket|nuclear_thermal, kw, storageJ}, ' +
+  'armor {material: steel|aluminum|titanium|ceramic|composite, thicknessMm, coverage 0-1}, weapon {kind: kinetic|railgun|explosive|directed|ew, energyPerShotJ, shotsPerTurn, rangeKm}, ' +
+  'sensors {kw}, crew, autonomy 0-1, payloadKg, count (platforms per formation), liftToDrag (air), orbit {altitudeKm, isp, propellantFrac, thrustToWeight} (space), cyber {computeKw, bandwidthGbps} (cyber).';
+StrategyAdvisor.prototype.maybeDesign = function (view, ctx = {}) {
+  if (!this.cfg.enabled || this.designInflight) return;
+  const every = +(process.env.LLM_DESIGN_EVERY || 20);
+  if (this.lastDesign != null && view.turn - this.lastDesign < every) return;
+  this.lastDesign = view.turn; this.designInflight = true;
+  const P = require('./physics'), DZ = require('./designs');
+  const lib = (view.lib && view.lib[view.side]) || {};
+  const roles = ctx.roles || ['armor', 'inf', 'drone'];
+  const role = roles[Math.floor(view.turn / every) % roles.length];
+  const base = Object.values(lib).filter((d) => d.s && d.s.role === role).sort((a, b) => DZ.value(b.s) - DZ.value(a.s))[0] || Object.values(lib)[0];
+  const user = JSON.stringify({ doctrine: ctx.doctrine, improveRole: role, current: base && base.spec, currentStats: base && { hp: base.s.hp, atk: base.s.atk, cost: base.s.cost, kmPerDay: base.s.kmPerDay } });
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), this.cfg.timeoutMs * 2);
+  const ollama = this.cfg.backend === 'ollama';
+  const messages = [{ role: 'system', content: DESIGN_SYS }, { role: 'user', content: user }];
+  fetch(this.cfg.base + (ollama ? '/api/chat' : '/chat/completions'), { method: 'POST', headers: { 'content-type': 'application/json', ...(process.env.LLM_API_KEY ? { authorization: 'Bearer ' + process.env.LLM_API_KEY } : {}) }, signal: ctl.signal,
+    body: JSON.stringify(ollama ? { model: this.cfg.model, stream: false, format: 'json', options: { temperature: 0.4 }, messages } : { model: this.cfg.model, temperature: 0.4, response_format: { type: 'json_object' }, messages }) })
+    .then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j) return;
+      const raw = extractJson(ollama ? j.message?.content : j.choices?.[0]?.message?.content); if (!raw) return;
+      const spec = P.clampSpec(raw); const v = DZ.check(spec);
+      if (v.ok) { this.design = spec; this.log(`LLM design T${view.turn}: ${spec.name || '?'} (${v.stats.role}, hp ${v.stats.hp}, atk ${v.stats.atk}, cost ${v.stats.cost})`); }
+      else this.log(`LLM design rejected by physics: ${v.reasons.join('; ').slice(0, 200)}`);
+    }).catch(() => {}).finally(() => { clearTimeout(timer); this.designInflight = false; });
+};
+module.exports = { config, StrategyAdvisor, summarize, validate, extractJson, DESIGN_SYS };

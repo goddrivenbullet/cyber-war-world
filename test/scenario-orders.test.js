@@ -22,7 +22,7 @@ test('scenario loader: rejects bad files', () => {
   assert.ok(S.validateScenario({}).length >= 2);
   assert.ok(S.validateScenario({ id: 'x', map: { kind: 'grid', terrain: ['pp', 'p'] } }).some((e) => /equal-length/.test(e)));
   assert.ok(S.validateScenario({ id: 'x', map: { kind: 'grid', terrain: ['pq'] } }).some((e) => /chars/.test(e)));
-  assert.ok(S.validateScenario({ id: 'x', map: { kind: 'us' }, forces: { red: [{ type: 'tank', t: 1 }] } }).some((e) => /unknown unit/.test(e)));
+  assert.ok(S.validateScenario({ id: 'x', map: { kind: 'us' }, forces: { red: [{ type: 'tank', t: 1 }] } }).some((e) => /unknown starting design/.test(e)));
   assert.ok(S.validateScenario({ id: 'x', map: { kind: 'us' }, victory: [{ type: 'points' }] }).some((e) => /victory/.test(e)));
 });
 

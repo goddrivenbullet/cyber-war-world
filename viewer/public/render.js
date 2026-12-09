@@ -47,6 +47,11 @@
     else if (type === 'armor') { carpet(ctx, 3, 8, 15, Math.min(depth, 2)); ctx.rect(17, 11.5, 6, 2.6); }
     else if (type === 'drone') sierp(ctx, 22, 12, 2, 2.5, 2, 21.5, depth + 1);
     else if (type === 'dc') carpet(ctx, 2, 2, 20, depth);
+    else if (type === 'ship') { ctx.moveTo(2, 13); ctx.lineTo(22, 13); ctx.lineTo(18, 19); ctx.lineTo(6, 19); ctx.closePath(); ctx.rect(10, 8, 5, 5); }
+    else if (type === 'sat') { ctx.rect(9, 9, 6, 6); ctx.rect(1, 10, 7, 4); ctx.rect(16, 10, 7, 4); }
+    else if (type === 'fort') { ctx.moveTo(3, 21); ctx.lineTo(3, 9); ctx.lineTo(12, 3); ctx.lineTo(21, 9); ctx.lineTo(21, 21); ctx.closePath(); }
+    else if (type === 'cyber') { ctx.arc(12, 12, 4, 0, Math.PI * 2); ctx.moveTo(22, 12); ctx.arc(12, 12, 10, 0, Math.PI * 2); }
+    else sierp(ctx, 12, 3, 21, 20, 3, 20, depth);
     ctx.fillStyle = color; ctx.fill('evenodd');
     ctx.lineWidth = 1.1 / Math.max(0.6, s * 0.6); ctx.strokeStyle = 'rgba(7,16,24,0.9)'; ctx.stroke();
     ctx.restore();
@@ -148,13 +153,18 @@
     for (const [id, side, type, t, hp] of f.units) { const k = side + ':' + t; const e = stacks.get(k) || { side, t, types: [], n: 0 }; e.types.push(type); e.n++; stacks.set(k, e); }
     for (const e of stacks.values()) {
       const [x, y] = tileXY(map, L, e.t); const col = TEAM[e.side];
-      const type = e.types.includes('armor') ? 'armor' : e.types.includes('inf') ? 'inf' : 'drone';
+      const type = ['armor', 'inf', 'fort', 'ship', 'drone', 'sat', 'cyber'].find((x) => e.types.includes(x)) || e.types[0];
       const off = type === 'drone' ? -L.R * 0.6 : 0;
       glyph(ctx, type, x + off, y + off, L.R * (type === 'drone' ? 1.5 : 1.85), col, depth);
       if (e.n > 1 && L.R > 4) {
         ctx.beginPath(); ctx.arc(x + L.R * 0.75, y - L.R * 0.75, L.R * 0.55, 0, Math.PI * 2); ctx.fillStyle = '#071018'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = col; ctx.stroke();
         ctx.fillStyle = '#E7EEF6'; ctx.font = `700 ${Math.max(8, L.R * 0.8)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(e.n), x + L.R * 0.75, y - L.R * 0.72); ctx.textBaseline = 'alphabetic';
       }
+    }
+    // stalemate-breaker safe zone (frame.brk = [level, centreTile, radiusHexes])
+    if (f.brk && f.brk[1] != null) {
+      const [cx, cy] = tileXY(map, L, f.brk[1]); ctx.beginPath(); ctx.arc(cx, cy, Math.max(L.R, f.brk[2] * L.R * 1.75), 0, Math.PI * 2);
+      ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = '#E2B15A'; ctx.stroke(); ctx.setLineDash([]);
     }
     // events
     const P = (t) => tileXY(map, L, t);

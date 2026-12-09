@@ -10,17 +10,18 @@ const BK = require('./breaker');
 const SIDES = ['red', 'blue'];
 const SIDE_ID = { red: 1, blue: 2 };
 const OTHER = { red: 'blue', blue: 'red' };
-const UNIT = {
-  inf: { atk: 4, hp: 10, move: 2, cost: 3, vision: 2, ground: true },
-  armor: { atk: 7, hp: 14, move: 3, cost: 6, vision: 2, ground: true },
-  drone: { atk: 4, hp: 6, move: 5, cost: 4, vision: 4, ground: false, range: 3 },
-};
+// Units are fielded DESIGNS (shared/designs.js + shared/physics.js). UNIT = the starting designs' derived stats.
+const DZ = require('./designs');
+const UNIT = DZ.BASE;
+// Stats of a unit's design: the owning side's library, else a starting design.
+function spec(st, u) { const l = st.lib && st.lib[u.side]; const d = l && l[u.d]; return (d && d.s) || DZ.BASE[u.d] || DZ.BASE[u.type] || DZ.BASE.inf; }
+const hexKmOf = (map) => map.hexKm || MV.hexKm(map.W);
 const TERRAIN = { p: { def: 1, cost: 1 }, f: { def: 1.25, cost: 1 }, m: { def: 1.5, cost: 2 }, d: { def: 0.9, cost: 1 }, u: { def: 1.4, cost: 1 } };
 const DC_FW = 20, DC_FW_STEP = 10, IDS_MAX = 3;
 // Win only by TOTAL ELIMINATION (no units, no datacenters; this world has no separate cities).
 // No turn-limit draws: stalls are broken by the staged stalemate-breaker (shared/breaker.js).
 // maxTurns is only an anti-infinite-loop ceiling (TURN_CEILING, default 5000) that logs an anomaly.
-const RULES = { maxTurns: BK.CEILING, breaker: BK.BRK, missileEvery: 4, missileCap: 3, botBase: 4, botSqrt: 2.5, botCap: 14 };
+const RULES = { maxTurns: BK.CEILING, breaker: BK.BRK, missileEvery: 4, missileCap: 3, botBase: 4, botSqrt: 2.5, botCap: 14, cyberCellCap: 4, maxProjects: 1, orbitDecay: 0.15 };
 
 function newGame(map, opts = {}) {
   prepareMap(map);
@@ -31,6 +32,7 @@ function newGame(map, opts = {}) {
     owner, units: [], nextId: 1, winner: null, reason: null, lastAct: 0, act: 0, lost: { red: { hack: 0, seize: 0 }, blue: { hack: 0, seize: 0 } },
     dcs: map.dcs.map((d) => { const fw = d.home ? DC_FW : d.capital ? 20 : 12; return { owner: d.home ? SIDE_ID[d.home] : 0, fw, fwMax: fw + (d.capital ? 10 : 0), ids: (d.home ? 1 : 0) + (d.capital ? 1 : 0), blackout: 0 }; }),
     sides: {}, events: [], log: [],
+    lib: { red: DZ.baseLibrary(), blue: DZ.baseLibrary() }, rd: { red: [], blue: [] }, seq: { red: 0, blue: 0 }, built: { red: {}, blue: {} },
   };
   // Mirror the opening: both sides start with the same number of land tiles
   // (the larger side gives up its tiles farthest from its home datacenters).
@@ -53,11 +55,12 @@ function newGame(map, opts = {}) {
   return st;
 }
 
-function spawn(st, side, type, t) {
-  const u = { id: st.nextId++, side, type, t, hp: UNIT[type].hp };
+function spawn(st, side, design, t) {
+  const sp = spec(st, { side, d: design, type: design });
+  const u = { id: st.nextId++, side, type: sp.role, d: design, t, hp: sp.hp };
   st.units.push(u); return u;
 }
-function groundAt(st, t) { return st.units.find((u) => u.t === t && UNIT[u.type].ground && u.hp > 0); }
+function groundAt(st, t) { return st.units.find((u) => u.t === t && u.hp > 0 && spec(st, u).ground); }
 function freeTileNear(st, map, t0, side) {
   const seen = new Set([t0]), q = [t0];
   while (q.length) {
@@ -72,7 +75,9 @@ function dcCount(st, side) { return st.dcs.filter((d) => d.owner === SIDE_ID[sid
 function activeDcs(st, side) { return st.dcs.filter((d) => d.owner === SIDE_ID[side] && d.blackout <= 0).length; }
 function botCapacity(st, side) {
   // Diminishing returns: sqrt in owned datacenters, hard cap (kills the DC snowball).
-  const b = Math.min(RULES.botCap, Math.round(RULES.botBase + RULES.botSqrt * Math.sqrt(activeDcs(st, side))));
+  // Cyber-cell designs add compute, bounded by physics (compute/bandwidth) and a shared cap.
+  let cells = 0; for (const u of st.units) if (u.side === side && u.hp > 0 && u.type === 'cyber') cells += spec(st, u).bots || 0;
+  const b = Math.min(RULES.botCap, Math.round(RULES.botBase + RULES.botSqrt * Math.sqrt(activeDcs(st, side)))) + Math.min(RULES.cyberCellCap, cells);
   return st.sides[side].disrupted > 0 ? Math.floor(b * 0.6) : b;
 }
 function territory(st, side) { let n = 0; for (const o of st.owner) if (o === SIDE_ID[side]) n++; return n; }
@@ -93,7 +98,8 @@ function visibility(st, map, side) {
     const seen = new Set([t0]); let frontier = [t0]; vis[t0] = 1;
     for (let k = 0; k < r; k++) { const nx = []; for (const t of frontier) for (const v of map._prep.nb[t]) if (!seen.has(v)) { seen.add(v); vis[v] = 1; nx.push(v); } frontier = nx; }
   };
-  for (const u of st.units) if (u.side === side && u.hp > 0) mark(u.t, UNIT[u.type].vision + bonus);
+  const hk = hexKmOf(map);
+  for (const u of st.units) if (u.side === side && u.hp > 0) { const sp = spec(st, u); mark(u.t, (sp.orbital ? Math.floor(sp.sensorKm / hk) : 2 + Math.floor(sp.sensorKm / hk) + (sp.air ? 2 : 0)) + bonus); }
   map.dcs.forEach((d, i) => { if (st.dcs[i].owner === SIDE_ID[side]) mark(d.t, 3 + bonus); });
   return vis;
 }
@@ -106,23 +112,31 @@ function sideView(st, map, side) {
     units: st.units.filter((u) => u.hp > 0 && (u.side === side || vis[u.t])).map((u) => ({ ...u })),
     dcs: st.dcs.map((d, i) => (d.owner === SIDE_ID[side] || vis[map.dcs[i].t] ? { ...d } : { owner: d.owner, fw: null, fwMax: null, ids: null, blackout: 0 })),
     me: { ...st.sides[side], bots: botCapacity(st, side) },
+    lib: libView(st, side, vis), rd: (st.rd && st.rd[side] || []).map((p) => ({ ...p })), seq: st.seq ? st.seq[side] : 0,
     enemy: { dcs: dcCount(st, OTHER[side]), territory: territory(st, OTHER[side]) },
     visible: Array.from(vis),
   };
 }
 // Turn a side view back into a (belief) state the rules can simulate.
+// Own library in full; for the enemy only the designs of units currently in sight (intel).
+function libView(st, side, vis) {
+  const foe = OTHER[side], seen = {};
+  if (st.lib) for (const u of st.units) if (u.side === foe && u.hp > 0 && vis[u.t] && st.lib[foe][u.d]) seen[u.d] = st.lib[foe][u.d];
+  return { [side]: st.lib ? st.lib[side] : DZ.baseLibrary(), [foe]: { ...DZ.baseLibrary(), ...seen } };
+}
 function stateFromView(view) {
   const st = { seed: view.seed, turn: view.turn, maxTurns: view.maxTurns, prog: view.prog || 0, brk: view.breaker ? { ...view.breaker, terr: { ...view.breaker.terr } } : null, owner: view.owner.slice(), units: view.units.map((u) => ({ ...u })),
     nextId: 1e6, winner: null, reason: null, events: [], log: [], sides: {}, lastAct: view.turn, act: 0, lost: { red: { hack: 0, seize: 0 }, blue: { hack: 0, seize: 0 } },
     dcs: view.dcs.map((d) => ({ owner: d.owner, fw: d.fw ?? 15, fwMax: d.fwMax ?? 20, ids: d.ids ?? 1, blackout: d.blackout || 0 })) };
   st.sides[view.side] = { ...view.me };
+  st.lib = view.lib || { red: DZ.baseLibrary(), blue: DZ.baseLibrary() }; st.rd = { red: [], blue: [] }; st.rd[view.side] = (view.rd || []).map((p) => ({ ...p })); st.seq = { red: 0, blue: 0 }; st.seq[view.side] = view.seq || 0;
   st.sides[OTHER[view.side]] = { credits: 10, missiles: 1, disrupted: 0, recon: 0, kills: 0, losses: 0 };
   st.act = actCount(st);
   return st;
 }
 function actCount(st) { return st.sides.red.kills + st.sides.blue.kills + st.sides.red.losses + st.sides.blue.losses + (st.lost.red.hack + st.lost.red.seize + st.lost.blue.hack + st.lost.blue.seize); }
 function clone(st) {
-  return { ...st, brk: st.brk ? { ...st.brk, terr: { ...st.brk.terr } } : null, lost: { red: { ...st.lost.red }, blue: { ...st.lost.blue } }, owner: st.owner.slice(), units: st.units.map((u) => ({ ...u })), dcs: st.dcs.map((d) => ({ ...d })),
+  return { ...st, built: st.built ? { red: { ...st.built.red }, blue: { ...st.built.blue } } : st.built, rd: st.rd ? { red: st.rd.red.map((p) => ({ ...p })), blue: st.rd.blue.map((p) => ({ ...p })) } : st.rd, lib: st.lib ? { red: st.lib.red, blue: st.lib.blue } : st.lib, seq: st.seq ? { ...st.seq } : st.seq, brk: st.brk ? { ...st.brk, terr: { ...st.brk.terr } } : null, lost: { red: { ...st.lost.red }, blue: { ...st.lost.blue } }, owner: st.owner.slice(), units: st.units.map((u) => ({ ...u })), dcs: st.dcs.map((d) => ({ ...d })),
     sides: { red: { ...st.sides.red }, blue: { ...st.sides.blue } }, events: [], log: [] };
 }
 
@@ -130,16 +144,18 @@ function clone(st) {
 function pathTo(st, map, unit, goal, occ) {
   if (unit.t === goal) return [];
   const N = map.W * map.H, prev = new Int32Array(N).fill(-1), cost = new Float32Array(N).fill(1e9);
-  const air = !UNIT[unit.type].ground;
+  const sp = spec(st, unit), air = sp.air || sp.orbital, naval = sp.naval;
+  if (naval && map.terrain[goal] !== '.') return null;
   const buckets = [[unit.t]]; cost[unit.t] = 0;
   for (let c = 0; c < buckets.length; c++) {
     for (const t of buckets[c] || []) {
       if (cost[t] < c) continue;
       if (t === goal) { const p = []; let x = goal; while (x !== unit.t) { p.push(x); x = prev[x]; } return p.reverse(); }
       for (const v of map._prep.nb[t]) {
-        const o = occ && occ.get(v);
+        if (naval ? map.terrain[v] !== '.' : (!air && map.terrain[v] === '.')) continue;
+        const o = !naval && occ && occ.get(v);
         if (!air && o && o.side !== unit.side && v !== goal) continue;
-        const nc = c + (air ? 1 : TERRAIN[map.terrain[v]].cost);
+        const nc = c + (air || naval ? 1 : TERRAIN[map.terrain[v]].cost);
         if (nc < cost[v]) { cost[v] = nc; prev[v] = t; (buckets[nc] ||= []).push(v); }
       }
     }
@@ -148,13 +164,20 @@ function pathTo(st, map, unit, goal, occ) {
   return null;
 }
 
+// Penetration vs protection (mm RHA): overmatch caps at 1.25, under-match floors at 0.35.
+// EW weapons only affect autonomous systems.
+function penFactor(A, D) {
+  if (A.ew > 0) return Math.max(0.1, 1.2 * (D.autonomy || 0));
+  return Math.max(0.35, Math.min(1.25, Math.sqrt((A.pen || 0) / ((D.prot || 0) + 20))));
+}
 function combat(st, map, att, def, rng) {
   const ter = TERRAIN[map.terrain[def.t]].def;
   const dcBonus = map._prep.dcAt.has(def.t) && st.dcs[map._prep.dcAt.get(def.t)].owner === SIDE_ID[def.side] ? 1.2 : 1;
   const sup = (u) => (st._supply[u.side][u.t] && st.sides[u.side].disrupted <= 0 ? 1 : 0.75);
-  const pw = (u) => UNIT[u.type].atk * (0.5 + 0.5 * u.hp / UNIT[u.type].hp) * sup(u);
-  const dmg = (pw(att) * 1.6 * (0.85 + rng() * 0.3)) / (ter * dcBonus);
-  const counter = pw(def) * 0.7 * (0.85 + rng() * 0.3);
+  const A = spec(st, att), D = spec(st, def);
+  const pw = (u, S) => S.atk * (0.5 + 0.5 * Math.max(0, u.hp) / S.hp) * sup(u);
+  const dmg = (pw(att, A) * penFactor(A, D) * 1.6 * (0.85 + rng() * 0.3)) / (ter * dcBonus);
+  const counter = pw(def, D) * penFactor(D, A) * 0.7 * (0.85 + rng() * 0.3);
   def.hp -= dmg; att.hp -= counter;
   st.events.push({ k: 'battle', t: def.t, from: att.t, side: att.side });
   for (const u of [def, att]) if (u.hp <= 0) { st.sides[u.side].losses++; st.sides[OTHER[u.side]].kills++; st.prog = (st.prog || 0) + 1; }
@@ -247,7 +270,8 @@ function resolveTurn(st, map, orders) {
   st.units = st.units.filter((u) => u.hp > 0);
 
   // 3) Movement & combat, interleaved red/blue (initiative alternates each turn).
-  const occ = new Map(); for (const u of st.units) if (UNIT[u.type].ground) occ.set(u.t, u);
+  const hk = hexKmOf(map);
+  const occ = new Map(); for (const u of st.units) if (spec(st, u).ground) occ.set(u.t, u);
   const first = (st.turn + (st.seed & 1)) % 2 ? 'red' : 'blue'; // initiative alternates; seed picks who starts
   const queues = { red: (O.red.moves || []).slice(), blue: (O.blue.moves || []).slice() };
   const moved = new Set();
@@ -258,27 +282,28 @@ function resolveTurn(st, map, orders) {
     const unit = mv && st.units.find((x) => x.id === mv.id && x.side === qs);
     if (!unit || unit.hp <= 0 || moved.has(unit.id)) continue;
     moved.add(unit.id);
-    const spec = UNIT[unit.type];
-    if (mv.to != null && mv.to !== unit.t && map.terrain[mv.to] !== '.') {
+    const S = spec(st, unit);
+    let attacked = false;
+    const mobile = S.kmPerDay > 0 && !S.orbital && !S.cyber;
+    if (mobile && mv.to != null && mv.to !== unit.t && (S.naval ? map.terrain[mv.to] === '.' : map.terrain[mv.to] !== '.' || S.air)) {
       const path = pathTo(st, map, unit, mv.to, occ) || [];
-      // Physical movement: km/day per unit type, terrain speed multipliers, hex size in km, time steps,
-      // leftover progress carried to the next turn (unit.progress).
-      const hk = MV.hexKm(map.W);
-      const mult = (tile) => (spec.ground ? MV.TERRAIN_SPEED[map.terrain[tile]] ?? 1 : 1);
-      let prog = unit.progress || 0, fresh = MV.SPEED_KMD[unit.type] * MV.daysPerTurn, released = 0;
-      let pool = prog * hk, stopped = false, attacked = false;
+      // Physical movement: km/day from the design's physics, terrain speed multipliers for its running gear,
+      // hex size in km, time steps, leftover progress carried to the next turn (unit.progress).
+      const mult = (tile) => (S.ground && S.terrain ? S.terrain[map.terrain[tile]] ?? 1 : 1);
+      let pool = (unit.progress || 0) * hk, released = 0, stopped = false;
+      const fresh = S.kmPerDay * MV.daysPerTurn;
       const todo = path.slice();
       for (let sIdx = 0; sIdx < MV.STEPS_PER_TURN && !stopped && todo.length; sIdx++) {
         const upTo = (fresh * (sIdx + 1)) / MV.STEPS_PER_TURN; pool += upTo - released; released = upTo;
         while (todo.length) {
           const step = todo[0];
-          const o = spec.ground ? occ.get(step) : null;
+          const o = S.ground ? occ.get(step) : null;
           if (o && o.side !== unit.side) { // enemy in the way: only attack if we can reach contact this step
             const need = hk / mult(step);
             if (pool + 1e-9 >= need * 0.5) {
               combat(st, map, unit, o, rng); attacked = true;
               if (o.hp <= 0) occ.delete(step);
-              if (o.hp <= 0 && unit.hp > 0 && pool + 1e-9 >= need) { pool -= need; occ.delete(unit.t); unit.t = step; occ.set(step, unit); claim(st, map, step, unit.side); }
+              if (o.hp <= 0 && unit.hp > 0 && pool + 1e-9 >= need && S.canCapture) { pool -= need; occ.delete(unit.t); unit.t = step; occ.set(step, unit); claim(st, map, step, unit.side); }
             }
             stopped = true; break;
           }
@@ -286,31 +311,40 @@ function resolveTurn(st, map, orders) {
           const need = hk / mult(step);
           if (pool + 1e-9 >= need) {
             pool -= need; todo.shift();
-            if (spec.ground) { occ.delete(unit.t); unit.t = step; occ.set(step, unit); claim(st, map, step, unit.side); } else unit.t = step;
+            if (S.ground) { occ.delete(unit.t); unit.t = step; occ.set(step, unit); if (S.canCapture) claim(st, map, step, unit.side); } else unit.t = step;
           } else break;
         }
       }
       unit.progress = Math.max(0, Math.min(0.999999, pool / hk));
     }
-    if (!spec.ground && unit.hp > 0) { // drone strike
-      const tgt = mv.strike != null ? st.units.find((x) => x.t === mv.strike && x.side !== unit.side && x.hp > 0) : null;
-      if (tgt && dist(map.W, unit.t, tgt.t) <= spec.range) {
-        tgt.hp -= spec.atk * (0.8 + rng() * 0.4);
-        if (tgt.hp <= 0) { st.sides[tgt.side].losses++; st.sides[unit.side].kills++; st.prog = (st.prog || 0) + 1; occ.delete(tgt.t); }
-        // Air defence around enemy datacenters (IDS-linked SAM sites).
-        const near = map.dcs.findIndex((d, i) => st.dcs[i].owner === SIDE_ID[tgt.side] && dist(map.W, d.t, tgt.t) <= 2);
-        if (near >= 0) unit.hp -= 1 + st.dcs[near].ids;
-        st.events.push({ k: 'drone', from: unit.t, t: tgt.t, side: unit.side });
+    // Ranged fire: aircraft strike after moving; artillery, ships and orbital platforms fire if the target
+    // is within weapon (or sensor footprint) range. Reach comes from the design's physics.
+    if (mv.strike != null && unit.hp > 0 && !attacked && S.atk > 0) {
+      const reach = S.air ? 1 + Math.floor(S.weaponKm / hk) : S.orbital ? Math.floor(Math.min(S.sensorKm, 2500) / hk) : Math.floor(S.weaponKm / hk);
+      const tgt = reach >= 1 || S.air ? st.units.find((x) => x.t === mv.strike && x.side !== unit.side && x.hp > 0 && !spec(st, x).cyber) : null;
+      if (tgt && dist(map.W, unit.t, tgt.t) <= reach) {
+        const T = spec(st, tgt);
+        tgt.hp -= S.atk * penFactor(S, T) * (S.air ? 1 : 0.6) * (0.8 + rng() * 0.4);
+        if (tgt.hp <= 0) { st.sides[tgt.side].losses++; st.sides[unit.side].kills++; st.prog = (st.prog || 0) + 1; if (occ.get(tgt.t) === tgt) occ.delete(tgt.t); }
+        if (S.air) {
+          // Air defence: IDS-linked SAM sites around datacenters + air-defence designs (directed energy, EW, rapid-fire guns) nearby.
+          const near = map.dcs.findIndex((d, i) => st.dcs[i].owner === SIDE_ID[tgt.side] && dist(map.W, d.t, tgt.t) <= 2);
+          if (near >= 0) unit.hp -= 1 + st.dcs[near].ids;
+          let ad = 0; for (const x of st.units) if (x.side === tgt.side && x.hp > 0 && dist(map.W, x.t, tgt.t) <= 2) ad += spec(st, x).ad || 0;
+          unit.hp -= Math.min(8, ad * 0.3);
+        }
+        st.events.push({ k: S.air ? 'drone' : 'fire', from: unit.t, t: tgt.t, side: unit.side });
       }
     }
   }
   st.units = st.units.filter((u) => u.hp > 0);
 
-  // Zone of control: armies claim adjacent uncontested tiles.
+  // Zone of control: troops claim adjacent uncontested tiles.
   for (const u of st.units) {
-    if (!UNIT[u.type].ground) continue;
+    const S = spec(st, u); if (!S.ground || !S.canCapture) continue;
     for (const v of map._prep.nb[u.t]) {
       const o = occ.get(v); if (o) continue;
+      if (map.terrain[v] === '.') continue;
       if (map._prep.dcAt.has(v)) continue; // datacenters must be entered or hacked
       if (map._prep.nb[v].some((w) => { const e = occ.get(w); return e && e.side !== u.side; })) continue;
       st.owner[v] = SIDE_ID[u.side];
@@ -321,26 +355,58 @@ function resolveTurn(st, map, orders) {
     if (!tiles.length) return;
     for (const s of SIDES) {
       const id = SIDE_ID[s];
-      const mine = tiles.filter((t) => st.owner[t] === id).length;
+      let mine = 0; for (const t of tiles) if (st.owner[t] === id) mine++;
       if (mine / tiles.length <= 0.6 || mine === tiles.length) continue;
       if (tiles.some((t) => { const e = occ.get(t); return e && e.side !== s; })) continue;
       for (const t of tiles) if (!map._prep.dcAt.has(t)) st.owner[t] = id;
     }
   });
 
-  // 4) Builds & upgrades at owned, powered datacenters.
+  // 4) R&D projects (identical rules and prices for both sides), then builds & upgrades at owned, powered datacenters.
+  for (const s of SIDES) {
+    const side = st.sides[s], rd = st.rd[s];
+    for (const r of (O[s].research || []).slice(0, 1)) {
+      if (rd.length >= RULES.maxProjects) break;
+      const sp = DZ.stats(r.spec); if (!sp) continue;
+      const price = DZ.rdCost(sp); if (side.credits < price) continue;
+      side.credits -= price; rd.push({ spec: r.spec, name: String(r.spec.name || r.name || 'design').slice(0, 32), left: sp.rdTurns, parent: r.parent || null, origin: r.origin || 'commander' });
+    }
+    for (const p of rd) p.left--;
+    for (const p of rd.filter((x) => x.left <= 0)) {
+      const id = 'x' + (++st.seq[s]); const sp = DZ.stats(p.spec);
+      st.lib[s] = { ...st.lib[s], [id]: { id, name: p.name, spec: p.spec, s: sp, parent: p.parent, origin: p.origin, turn: st.turn } };
+      st.log.push(`${s.toUpperCase()} engineers field ${p.name} (${sp.role}, ${(sp.massKg / 1000).toFixed(1)} t, ${sp.speedKmh} km/h, cost ${sp.cost})`);
+      st.events.push({ k: 'design', side: s, id, role: sp.role, name: p.name, t: sp.massKg, kmh: sp.speedKmh, cost: sp.cost, hp: sp.hp, atk: sp.atk });
+    }
+    st.rd[s] = rd.filter((x) => x.left > 0);
+  }
   for (const s of SIDES) { const usedDc = new Set(); for (const b of O[s].builds || []) {
     const d = st.dcs[b.dc]; if (!d || d.owner !== SIDE_ID[s] || d.blackout > 0) continue;
     if (!b.upgrade) { if (usedDc.has(b.dc)) continue; usedDc.add(b.dc); }
     const side = st.sides[s];
     if (b.upgrade === 'ids') { if (d.ids < IDS_MAX && side.credits >= 5) { side.credits -= 5; d.ids++; } continue; }
     if (b.upgrade === 'firewall') { if (side.credits >= 4 && d.fwMax < 40) { side.credits -= 4; d.fwMax += DC_FW_STEP; d.fw = d.fwMax; } continue; }
-    const spec = UNIT[b.type]; if (!spec || side.credits < spec.cost) continue;
-    const t = freeTileNear(st, map, map.dcs[b.dc].t, s);
+    const id = b.design || b.type; const entry = st.lib[s][id]; if (!entry || !entry.s) continue;
+    const S = entry.s; if (side.credits < S.cost) continue;
+    const dcT = map.dcs[b.dc].t;
+    let t = -1;
+    if (S.ground) t = freeTileNear(st, map, dcT, s);
+    else if (S.naval) { let bd = 3; for (const v of map._prep.nb[dcT].concat(...map._prep.nb[dcT].map((w) => map._prep.nb[w]))) if (map.terrain[v] === '.' && dist(map.W, dcT, v) < bd) { bd = dist(map.W, dcT, v); t = v; } }
+    else t = dcT; // aircraft, orbital launches and cyber cells start at the datacenter
     if (t < 0) continue;
-    if (spec.ground) occ.set(t, null);
-    side.credits -= spec.cost; spawn(st, s, b.type, t);
+    if (S.ground) occ.set(t, null);
+    side.credits -= S.cost; spawn(st, s, id, t);
+    if (st.built) st.built[s][id] = (st.built[s][id] || 0) + 1;
   } }
+
+  // Orbital platforms: ground track drifts every turn; low orbits decay. Cyber cells die with their datacenter.
+  for (const u of st.units) {
+    const S = spec(st, u);
+    if (S.orbital) {
+      const q = (u.t % map.W + Math.round(map.W * 0.37)) % map.W, r0 = Math.round((map.H - 1) / 2 + ((map.H - 1) / 2) * Math.sin(st.turn * 0.9 + u.id));
+      u.t = Math.max(0, Math.min(map.H - 1, r0)) * map.W + q; u.hp -= RULES.orbitDecay;
+    } else if (S.cyber) { const i = map._prep.dcAt.get(u.t); if (i === undefined || st.dcs[i].owner !== SIDE_ID[u.side]) u.hp = 0; }
+  }
 
   // Stalemate-breaker bookkeeping (progress = combat kills, captures, territory swing).
   if (st.brk) BK.updateProgress(st, map, st.prog || 0, { red: territory(st, 'red'), blue: territory(st, 'blue') });
@@ -356,20 +422,22 @@ function resolveTurn(st, map, orders) {
     for (const s of SIDES) {
       const side = st.sides[s]; side.credits = Math.floor(side.credits * (1 - Math.min(0.8, B.decay * L)));
       const mine = st.units.filter((u) => u.side === s); if (!mine.length) continue;
-      const due = mine.length * 0.2 * (1 + B.upkeepRise * L), paid = Math.min(side.credits, Math.floor(due));
+      const due = mine.reduce((a, u) => a + spec(st, u).upkeep, 0) * B.upkeepRise * L, paid = Math.min(side.credits, Math.floor(due));
       side.credits -= paid; const short = due - paid; if (short > 0) for (const u of mine) u.hp -= short / mine.length;
     }
   }
-  // 5) Upkeep: supply, attrition, income, timers.
+  // 5) Upkeep: supply, attrition, income (minus the designs' physical upkeep), timers.
   for (const s of SIDES) {
     const sup = supplyMap(st, map, s), side = st.sides[s];
+    let upkeep = 0;
     for (const u of st.units) if (u.side === s) {
-      if (sup[u.t] && side.disrupted <= 0) u.hp = Math.min(UNIT[u.type].hp, u.hp + 1);
-      else if (!sup[u.t]) u.hp -= 1;
+      const S = spec(st, u); upkeep += S.upkeep;
+      if (S.orbital || S.cyber) continue;
+      if (sup[u.t] && side.disrupted <= 0) u.hp = Math.min(S.hp, u.hp + 1);
+      else if (!sup[u.t] && !S.naval) u.hp -= 1;
     }
-    const nUnits = st.units.filter((u) => u.side === s).length;
     const comeback = Math.min(4, Math.max(0, Math.floor((dcCount(st, OTHER[s]) - dcCount(st, s)) / 2)));
-    const inc = Math.max(0, 2 + Math.floor(territory(st, s) / 30) + Math.floor(3 * Math.sqrt(activeDcs(st, s))) + comeback - Math.floor(nUnits / 5));
+    const inc = Math.max(0, 2 + Math.floor(territory(st, s) / 30) + Math.floor(3 * Math.sqrt(activeDcs(st, s))) + comeback - Math.round(upkeep));
     side.credits += side.disrupted > 0 ? Math.floor(inc * 0.8) : inc;
     if (st.turn % RULES.missileEvery === 0) side.missiles = Math.min(RULES.missileCap + Math.floor(dcCount(st, s) / 4), side.missiles + 1);
     side.disrupted = Math.max(0, side.disrupted - 1); side.recon = Math.max(0, side.recon - 1);
@@ -391,7 +459,7 @@ function nearestOwnDc(st, map, side, t) {
 function score(st, map, side) {
   return 0.5 * (dcCount(st, side) / map.dcs.length) + 0.5 * (territory(st, side) / map.landCount);
 }
-function alive(st, side) { return dcCount(st, side) > 0 || st.units.some((u) => u.side === side && u.hp > 0); }
+function alive(st, side) { return dcCount(st, side) > 0 || st.units.some((u) => u.side === side && u.hp > 0 && u.type !== 'sat' && u.type !== 'cyber'); }
 function strength(st, s) { return st.units.reduce((a, u) => a + (u.side === s ? Math.max(0, u.hp) : 0), 0) + 10 * dcCount(st, s); }
 function checkWin(st, map, before) {
   for (const s of SIDES) {
@@ -421,10 +489,10 @@ function stats(st, map) {
 }
 // Compact frame for viewers / replays.
 function frame(st, map) {
-  return { turn: st.turn, owner: st.owner.join(''), units: st.units.map((u) => [u.id, u.side === 'red' ? 1 : 2, u.type, u.t, Math.round(u.hp * 10) / 10]),
+  return { turn: st.turn, owner: st.owner.join(''), units: st.units.map((u) => [u.id, u.side === 'red' ? 1 : 2, u.type, u.t, Math.round(u.hp * 10) / 10, u.d]),
     dcs: st.dcs.map((d) => [d.owner, d.fw, d.fwMax, d.ids, d.blackout]), stats: stats(st, map), events: st.events, log: st.log, winner: st.winner, reason: st.reason,
     brk: st.brk && st.brk.level ? [st.brk.level, map._prep.zoneC, st.brk.zoneR] : 0 };
 }
 
-module.exports = { RULES, actCount, alive, SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,
+module.exports = { spec, penFactor, hexKmOf, RULES, actCount, alive, SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,
   pathTo, groundAt, dcCount, territory, botCapacity, score, stats, frame, checkWin, nearestOwnDc };

@@ -1,6 +1,6 @@
 'use strict';
 // Staged stalemate-breaker. There are no turn-limit draws: a match ends only by elimination.
-// If neither side makes net progress (combat kills, datacenter captures, territory swing) for
+// If neither side makes net progress (kills, captures and territory that change the balance; see below) for
 // BREAKER_TURNS turns, pressure ramps up in stages until the fronts collide:
 //   level L = 1 + floor((stalled - N) / STEP), capped at MAX_LEVEL
 //   - attrition: every unit loses ATTRITION * L hp per turn
@@ -16,7 +16,7 @@ const { dist, center } = require('./hex');
 
 const BRK = {
   turns: +(process.env.BREAKER_TURNS || 25), step: +(process.env.BREAKER_STEP || 6), maxLevel: 12,
-  attrition: 0.25, decay: 0.08, upkeepRise: 0.25, zoneOutsideDmg: 1, forceLevel: 2, terrSwing: 0.02,
+  attrition: 0.25, decay: 0.08, upkeepRise: 0.25, zoneOutsideDmg: 1, forceLevel: 2, marginBand: +(process.env.BREAKER_BAND || 0.03),
 };
 // Anti-infinite-loop ceiling only (not a game rule). Hitting it logs an anomaly.
 const CEILING = +(process.env.TURN_CEILING || 5000);
@@ -35,21 +35,41 @@ function zoneCenter(map) {
   map._prep.zoneC = best; map._prep.zoneR0 = r0;
   return best;
 }
-function initBreaker(st, map, terr) {
-  st.brk = { last: st.turn, act: 0, terr: { ...terr }, level: 0, zoneR: null, activations: 0, maxLevel: 0, activeTurns: 0 };
+// Net progress is measured, not counted: trading kills that are rebuilt, or a datacenter that keeps
+// changing hands, is churn, not progress. Each side's assets A = 10*datacenters + unit hp/4 +
+// 30*territory share; the margin m = (A_red - A_blue)/(A_red + A_blue) lies in [-1, 1] and elimination is
+// m = +-1. Progress = m reaching a new all-time extreme by MARGIN_BAND, or a side holding more datacenters than ever
+// before (a capture; breaker-made collapses to neutral never count). Both ratchets are bounded, so resets are finite and every
+// match must end by elimination.
+function assets(st, map, terr) {
+  const A = { red: 0, blue: 0 };
+  for (const d of st.dcs) if (d.owner === 1) A.red += 10; else if (d.owner === 2) A.blue += 10;
+  for (const u of st.units) if (u.hp > 0 && A[u.side] != null) A[u.side] += u.hp / 4;
+  const land = Math.max(1, map.landCount || 1);
+  A.red += 30 * terr.red / land; A.blue += 30 * terr.blue / land;
+  return A;
 }
-// Call once per turn after combat/captures and before upkeep. `act` = combat kills + captures so far.
+function dcCount(st) { const n = { red: 0, blue: 0 }; for (const d of st.dcs) if (d.owner === 1) n.red++; else if (d.owner === 2) n.blue++; return n; }
+function margin(A) { const t = A.red + A.blue; return t > 0 ? (A.red - A.blue) / t : 0; }
+function initBreaker(st, map, terr) {
+  const m = margin(assets(st, map, terr)), dc = dcCount(st);
+  st.brk = { last: st.turn, act: 0, terr: { ...terr }, level: 0, zoneR: null, activations: 0, maxLevel: 0, activeTurns: 0, mHi: m, mLo: m, dcHi: { ...dc }, m };
+}
+// Call once per turn after combat/captures and before upkeep. `act` (event count) is kept for the log only.
 function updateProgress(st, map, act, terr) {
   const b = st.brk; if (!b) return;
-  const swing = Math.max(3, Math.ceil(BRK.terrSwing * map.landCount));
-  const progressed = act !== b.act || Math.abs(terr.red - b.terr.red) >= swing || Math.abs(terr.blue - b.terr.blue) >= swing;
-  if (progressed) { b.last = st.turn; b.act = act; b.terr = { ...terr }; if (b.level) st.log.push('Fighting resumes: stalemate pressure lifted'); b.level = 0; b.zoneR = null; return; }
+  const m = margin(assets(st, map, terr)), dc = dcCount(st); b.m = +m.toFixed(4); b.act = act;
+  let progressed = false;
+  if (m >= b.mHi + BRK.marginBand) { b.mHi = m; progressed = true; }
+  if (m <= b.mLo - BRK.marginBand) { b.mLo = m; progressed = true; }
+  for (const s of ['red', 'blue']) if (dc[s] > b.dcHi[s]) { b.dcHi[s] = dc[s]; progressed = true; }
+  if (progressed) { b.last = st.turn; b.terr = { ...terr }; if (b.level) st.log.push('Fighting resumes: stalemate pressure lifted'); b.level = 0; b.zoneR = null; return; }
   const stalled = st.turn - b.last;
   // Repeat stalls re-arm faster (N, N/2, N/4, min 8): the reset is immediate, but a match that keeps
   // stalling gets less slack each time. Same numbers for both sides.
   const N = b.level ? b.armN : Math.max(8, BRK.turns >> Math.min(2, b.activations));
   const lvl = stalled < N ? 0 : Math.min(BRK.maxLevel, 1 + Math.floor((stalled - N) / BRK.step));
-  if (lvl && !b.level) { b.activations++; b.armN = N; st.log.push(`Stalemate: no progress for ${stalled} turns, pressure stage 1`); }
+  if (lvl && !b.level) { b.activations++; b.armN = N; st.log.push(`Stalemate: no net progress for ${stalled} turns, pressure stage 1`); }
   else if (lvl > b.level) st.log.push(`Stalemate pressure stage ${lvl}`);
   b.level = lvl; b.maxLevel = Math.max(b.maxLevel, lvl);
   if (lvl) { b.activeTurns++; zoneCenter(map); b.zoneR = Math.max(1, Math.round(map._prep.zoneR0 * Math.max(0, 1 - lvl / 9))); }
@@ -63,4 +83,4 @@ function forcedMoves(st, map, side, orders, nearestEnemy) {
   for (const u of st.units) if (u.side === side && !has.has(u.id)) { const e = nearestEnemy(u); extra.push({ id: u.id, to: e != null ? e : map._prep.zoneC }); }
   return extra.length ? { ...orders, moves: [...(orders.moves || []), ...extra] } : orders;
 }
-module.exports = { BRK, CEILING, initBreaker, updateProgress, inZone, forcedMoves, zoneCenter };
+module.exports = { assets, margin, BRK, CEILING, initBreaker, updateProgress, inZone, forcedMoves, zoneCenter };

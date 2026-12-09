@@ -29,7 +29,8 @@ else console.log(`[${SIDE}] LLM advisor off: deterministic heuristics`);
       if (s.awaiting && s.turn !== lastTurn) {
         const t0 = Date.now();
         advisor.maybeAsk(s.view, map, { doctrine: DOCTRINE, memory: memory && memory.summary }); // async, never blocks the turn
-        const d = AI.decide(s.view, map, { doctrine: DOCTRINE, depth: DEPTH, width: WIDTH, hint: advisor.hint, memory });
+        advisor.maybeDesign(s.view, { doctrine: DOCTRINE });                                       // async engineering proposal
+        const d = AI.decide(s.view, map, { doctrine: DOCTRINE, depth: DEPTH, width: WIDTH, hint: advisor.hint, memory, designHint: advisor.design || null });
         await post(`/api/orders?side=${SIDE}`, { matchId, turn: s.turn, orders: d.orders });
         lastTurn = s.turn;
         if (s.turn % 10 === 0) console.log(`[${SIDE}] T${s.turn} macro=${JSON.stringify(d.macro)} score=${d.score.toFixed(1)} doc=${d.doctrine}${advisor.hint ? ' llm' : ''} ${Date.now() - t0}ms`);
