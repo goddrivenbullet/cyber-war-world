@@ -4,7 +4,7 @@ const MV = require('./movement');
 // for a given seed. ALL "hacking" here is a simulated game mechanic.
 const { zetaRng } = require('./zeta');
 const { prepareMap } = require('./gen');
-const { dist, cube, within } = require('./hex');
+const { dist, cube, within, topoOf } = require('./hex');
 const BK = require('./breaker');
 const FX = require('./fortify'); // FORTIFY=1: walls, traps, gunner nests, SAM sites, bunkers, radar (shared/fortify.js)
 const { env: ENV } = require('./host'); // portable: no process.env in the core
@@ -30,8 +30,14 @@ const DC_FW = 20, DC_FW_STEP = 10, IDS_MAX = 3;
 // and war factories on their own half, and produce from both. The engine lowers the wall after BUILD_MS.
 const WF = { dcCost: 8, maxDcs: 8, dcSpacing: 3, factoryCost: 6, maxFactories: 6, unitCap: +(ENV.UNIT_CAP || 150), startCredits: 40 };
 const wallOf = (map) => (map && map.wall) || null;
-function inWall(map, t) { const w = wallOf(map); if (!w) return false; const q = t % map.W; return q >= w.q0 && q <= w.q1; }
-function halfOf(map, t) { const w = wallOf(map); if (!w) return null; const q = t % map.W; return q < w.q0 ? 'red' : q > w.q1 ? 'blue' : null; }
+// Curved maps (map.topo, MAP_GROWTH): the wall, the halves and the depth behind the wall come from the topology (shared/topo.js).
+const HALF_NAME = [null, 'red', 'blue'];
+function inWall(map, t) { const w = wallOf(map); if (!w) return false; if (map.topo) return topoOf(map).front.half[t] === 0; const q = t % map.W; return q >= w.q0 && q <= w.q1; }
+function halfOf(map, t) { const w = wallOf(map); if (!w) return null; if (map.topo) return HALF_NAME[topoOf(map).front.half[t]]; const q = t % map.W; return q < w.q0 ? 'red' : q > w.q1 ? 'blue' : null; }
+// Warfront economy for this map: the classic numbers on flat maps; growing maps scale the unit cap, the opening purse and the
+// territory income with the battlefield (map.econ, set by the generator) so a bigger world is not just emptier.
+function wfOf(map) { return map && map.econ ? (map._wf || setHidden(map, '_wf', { ...WF, ...map.econ })) : WF; }
+function setHidden(o, k, v) { Object.defineProperty(o, k, { value: v, enumerable: false, configurable: true }); return v; }
 const RULES = { maxTurns: BK.CEILING, breaker: BK.BRK, missileEvery: 4, missileCap: 3, botBase: 4, botSqrt: 2.5, botCap: 14, cyberCellCap: 4, maxProjects: 1, orbitDecay: 0.15 };
 
 // Initiative alternates every turn; the seed's parity picks who starts, `initFlip` hands it to the other side
@@ -56,12 +62,12 @@ function newGame(map, opts = {}) {
   const big = cnt(1) > cnt(2) ? 1 : 2, diff = Math.abs(cnt(1) - cnt(2));
   if (diff) {
     const homeT = map.dcs.filter((d) => d.home && SIDE_ID[d.home] === big).map((d) => d.t);
-    const tiles = []; owner.forEach((o, t) => { if (o === big && !map._prep.dcAt.has(t)) tiles.push([homeT.length ? Math.min(...homeT.map((h) => dist(map.W, h, t))) : 0, t]); });
+    const tiles = []; owner.forEach((o, t) => { if (o === big && !map._prep.dcAt.has(t)) tiles.push([homeT.length ? Math.min(...homeT.map((h) => dist(map, h, t))) : 0, t]); });
     tiles.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
     for (let i = 0; i < diff && i < tiles.length; i++) owner[tiles[i][1]] = 0;
   }
   for (const s of SIDES) {
-    st.sides[s] = { credits: map.wall ? WF.startCredits : 12, missiles: 1, disrupted: 0, recon: 0, kills: 0, losses: 0 };
+    st.sides[s] = { credits: map.wall ? wfOf(map).startCredits : 12, missiles: 1, disrupted: 0, recon: 0, kills: 0, losses: 0 };
     map.dcs.forEach((d, i) => { if (d.home === s) owner[d.t] = SIDE_ID[s]; });
     const homes = map.dcs.map((d, i) => i).filter((i) => map.dcs[i].home === s);
     const roster = map.wall ? ['inf', 'inf'] : ['armor', 'inf', 'inf', 'armor', 'inf', 'drone', 'inf']; // warfront: they build their own army
@@ -82,7 +88,7 @@ function freeTileNear(st, map, t0, side) {
   while (q.length) {
     const t = q.shift();
     if (!groundAt(st, t) && (st.owner[t] === SIDE_ID[side] || t === t0)) return t;
-    if (dist(map.W, t0, t) > 2) continue;
+    if (dist(map, t0, t) > 2) continue;
     for (const v of map._prep.nb[t]) if (!seen.has(v)) { seen.add(v); q.push(v); }
   }
   return -1;
@@ -110,9 +116,9 @@ function supplyMap(st, map, side) {
 function visibility(st, map, side) {
   const vis = new Uint8Array(map.W * map.H);
   const bonus = Math.floor(dcCount(st, side) / 3) + (st.sides[side].recon > 0 ? 2 : 0);
-  const mark = (t0, r) => { for (const v of within(map.W, map.H, t0, r)) vis[v] = 1; }; // hex ball of radius r (same set as the old grid BFS)
-  const hk = hexKmOf(map);
-  for (const u of st.units) if (u.side === side && u.hp > 0) { const sp = spec(st, u); mark(u.t, (sp.orbital ? Math.floor(sp.sensorKm / hk) : 2 + Math.floor(sp.sensorKm / hk) + (sp.air ? 2 : 0)) + bonus); }
+  const mark = (t0, r) => { for (const v of within(map, t0, r)) vis[v] = 1; }; // hex ball of radius r (same set as the old grid BFS)
+  const hk = hexKmOf(map), T = map.topo ? topoOf(map) : null, hz = T ? T.horizon : Infinity; // curved maps: ground sensors stop at the horizon
+  for (const u of st.units) if (u.side === side && u.hp > 0) { const sp = spec(st, u); const r = sp.orbital ? Math.floor(sp.sensorKm / hk) : 2 + Math.floor(sp.sensorKm / hk) + (sp.air ? 2 : 0); mark(u.t, (sp.orbital || sp.air ? r : Math.min(r, hz)) + bonus); }
   map.dcs.forEach((d, i) => { if (st.dcs[i].owner === SIDE_ID[side]) mark(d.t, 3 + bonus); });
   if (st.fortify && st.forts) for (const f of st.forts) if (f.side === side && f.hp > 0) mark(f.t, FX.ready(f) && FX.KINDS[f.k].sight ? FX.KINDS[f.k].sight : 1);
   if (st.wall && map.wall) for (let t = 0; t < vis.length; t++) if (vis[t] && halfOf(map, t) !== side) vis[t] = 0; // the wall blocks sight too
@@ -176,7 +182,8 @@ function pathTo(st, map, unit, goal, occ) {
   if (!st._sim) return pathSearch(st, map, unit, goal, occ);
   const sp = spec(st, unit), mode = sp.air || sp.orbital ? 'a' : sp.naval ? 'n' : 'g';
   const P = map._prep, cache = P.pathCache || (P.pathCache = new Map());
-  const key = unit.t + ':' + goal + ':' + mode + (mode === 'g' || st.wall ? unit.side : '') + (st.wall ? 'W' : '');
+  // numeric key (same fields as the old string key: start, goal, movement mode, side when it matters, wall): no string building per lookup
+  const key = ((((unit.t * map.W * map.H + goal) * 3 + (mode === 'a' ? 0 : mode === 'n' ? 1 : 2)) * 3 + (mode === 'g' || st.wall ? (unit.side === 'red' ? 1 : 2) : 0)) * 2 + (st.wall ? 1 : 0));
   const hit = cache.get(key);
   if (hit !== undefined) {
     if (mode !== 'g' || !occ) return hit.slice();
@@ -197,12 +204,13 @@ function pathSearch(st, map, unit, goal, occ) {
   const fx = st.fortify && st.forts && st.forts.length > 0;
   const lock = st.wall && map.wall ? unit.side : null; // build phase: stay on your own half (all domains)
   if (lock && halfOf(map, goal) !== lock) return null;
-  const buckets = []; const h0 = hexDist(P, start, goal); buckets[h0] = [start]; stamp[start] = P.pGen; cost[start] = 0;
+  const TH = map.topo ? topoOf(map).h : null; // curved maps: the topology's admissible distance (wraps, great circles)
+  const buckets = []; const h0 = TH ? TH(start, goal) : hexDist(P, start, goal); buckets[h0] = [start]; stamp[start] = P.pGen; cost[start] = 0;
   for (let f = h0; f < buckets.length; f++) {
     const bk = buckets[f]; if (!bk) continue;
     for (let i = 0; i < bk.length; i++) {
       const t = bk[i], c = cost[t];
-      if (c + hexDist(P, t, goal) !== f) continue; // stale entry
+      if (c + (TH ? TH(t, goal) : hexDist(P, t, goal)) !== f) continue; // stale entry
       if (t === goal) { const p = []; let x = goal; while (x !== start) { p.push(x); x = prev[x]; } return p.reverse(); }
       if (c > 400) continue;
       for (const v of nb[t]) {
@@ -211,7 +219,7 @@ function pathSearch(st, map, unit, goal, occ) {
         let jam = 0; // a friendly ground unit on the tile blocks this turn: route around it if that is cheap (beta-tester fix: build-phase gridlock)
         if (!air && !naval && occ && v !== goal) { const o = occ.get(v); if (o && o.side !== unit.side) continue; if (o && o !== unit && !st._sim && map.wall) jam = FRIEND_JAM; }
         const nc = c + (air || naval ? 1 : TERRAIN[T[v]].cost + (fx ? FX.pathCost(st, unit.side, v) : 0)) + jam;
-        if (stamp[v] !== P.pGen || nc < cost[v]) { stamp[v] = P.pGen; cost[v] = nc; prev[v] = t; (buckets[nc + hexDist(P, v, goal)] ||= []).push(v); }
+        if (stamp[v] !== P.pGen || nc < cost[v]) { stamp[v] = P.pGen; cost[v] = nc; prev[v] = t; (buckets[nc + (TH ? TH(v, goal) : hexDist(P, v, goal))] ||= []).push(v); }
       }
     }
     buckets[f] = null;
@@ -398,21 +406,21 @@ function resolveTurn(st, map, orders) {
     if (mv.strike != null && unit.hp > 0 && !attacked && S.atk > 0) {
       const reach = S.air ? 1 + Math.floor(S.weaponKm / hk) : S.orbital ? Math.floor(Math.min(S.sensorKm, 2500) / hk) : Math.floor(S.weaponKm / hk);
       const tgt = reach >= 1 || S.air ? st.units.find((x) => x.t === mv.strike && x.side !== unit.side && x.hp > 0 && !spec(st, x).cyber) : null;
-      if (tgt && dist(map.W, unit.t, tgt.t) <= reach) {
+      if (tgt && dist(map, unit.t, tgt.t) <= reach) {
         const T = spec(st, tgt);
         tgt.hp -= S.atk * penFactor(S, T) * (S.air ? 1 : 0.6) * (0.8 + rng() * 0.4);
         if (tgt.hp <= 0) { st.sides[tgt.side].losses++; st.sides[unit.side].kills++; st.prog = (st.prog || 0) + 1; if (occ.get(tgt.t) === tgt) occ.delete(tgt.t); }
         if (S.air) {
           // Air defence: IDS-linked SAM sites around datacenters + air-defence designs (directed energy, EW, rapid-fire guns) nearby.
-          const near = map.dcs.findIndex((d, i) => st.dcs[i].owner === SIDE_ID[tgt.side] && dist(map.W, d.t, tgt.t) <= 2);
+          const near = map.dcs.findIndex((d, i) => st.dcs[i].owner === SIDE_ID[tgt.side] && dist(map, d.t, tgt.t) <= 2);
           if (near >= 0) unit.hp -= 1 + st.dcs[near].ids;
-          let ad = 0; for (const x of st.units) if (x.side === tgt.side && x.hp > 0 && dist(map.W, x.t, tgt.t) <= 2) ad += spec(st, x).ad || 0;
+          let ad = 0; for (const x of st.units) if (x.side === tgt.side && x.hp > 0 && dist(map, x.t, tgt.t) <= 2) ad += spec(st, x).ad || 0;
           unit.hp -= Math.min(8, ad * 0.3);
         }
         st.events.push({ k: S.air ? 'drone' : 'fire', from: unit.t, t: tgt.t, side: unit.side });
       } else if (fx && !tgt) { // no unit there: hit an enemy structure on that tile
         const f = FX.at(st, mv.strike); const reachF = S.air ? 1 + Math.floor(S.weaponKm / hk) : S.orbital ? 0 : Math.floor(S.weaponKm / hk);
-        if (f && f.side !== unit.side && reachF >= 1 && dist(map.W, unit.t, f.t) <= reachF && !(FX.KINDS[f.k].hidden && !f.rev)) {
+        if (f && f.side !== unit.side && reachF >= 1 && dist(map, unit.t, f.t) <= reachF && !(FX.KINDS[f.k].hidden && !f.rev)) {
           FX.hit(st, map, f, S.atk * penFactor(S, { prot: FX.KINDS[f.k].prot, autonomy: 0 }) * (S.air ? 1 : 0.6) * (0.8 + rng() * 0.4), unit.side, RX);
           st.events.push({ k: S.air ? 'drone' : 'fire', from: unit.t, t: f.t, side: unit.side });
         }
@@ -468,7 +476,7 @@ function resolveTurn(st, map, orders) {
   for (const s of SIDES) { const usedDc = new Set(), usedFac = new Set(); for (const b of O[s].builds || []) {
     if (b.place) { placeSite(st, map, s, b); continue; }
     if (b.fort) { if (fx) FX.place(st, map, s, b, RX, fUsed); continue; } // fortifications (shared/fortify.js)
-    const capped = map.wall && st.units.reduce((a, u) => a + (u.side === s && u.hp > 0 ? 1 : 0), 0) + (fx ? FX.capLoad(st, s) : 0) >= WF.unitCap;
+    const capped = map.wall && st.units.reduce((a, u) => a + (u.side === s && u.hp > 0 ? 1 : 0), 0) + (fx ? FX.capLoad(st, s) : 0) >= wfOf(map).unitCap;
     if (b.factory != null) { // war factory production: one formation per factory per turn
       const f = st.units.find((u) => u.id === b.factory && u.side === s && u.hp > 0 && spec(st, u).factory);
       if (!f || usedFac.has(f.id) || capped) continue; usedFac.add(f.id);
@@ -490,7 +498,7 @@ function resolveTurn(st, map, orders) {
     const dcT = map.dcs[b.dc].t;
     let t = -1;
     if (S.ground) t = freeTileNear(st, map, dcT, s);
-    else if (S.naval) { let bd = 3; for (const v of map._prep.nb[dcT].concat(...map._prep.nb[dcT].map((w) => map._prep.nb[w]))) if (map.terrain[v] === '.' && dist(map.W, dcT, v) < bd) { bd = dist(map.W, dcT, v); t = v; } }
+    else if (S.naval) { let bd = 3; for (const v of map._prep.nb[dcT].concat(...map._prep.nb[dcT].map((w) => map._prep.nb[w]))) if (map.terrain[v] === '.' && dist(map, dcT, v) < bd) { bd = dist(map, dcT, v); t = v; } }
     else t = dcT; // aircraft, orbital launches and cyber cells start at the datacenter
     if (t < 0) continue;
     if (S.ground) occ.set(t, null);
@@ -501,7 +509,11 @@ function resolveTurn(st, map, orders) {
   // Orbital platforms: ground track drifts every turn; low orbits decay. Cyber cells die with their datacenter.
   for (const u of st.units) {
     const S = spec(st, u);
-    if (S.orbital) {
+    if (S.orbital && map.topo) { // curved maps: the ground track sweeps the lanes (closed wall: over our own half only)
+      const T = topoOf(map), F = T.front, fr = ((u.id * 0.37 + st.turn * 0.11) % 1), d = Math.round(F.maxDepth * (0.5 + 0.45 * Math.sin(st.turn * 0.9 + u.id)));
+      let t = F.stageTile('red', fr, Math.max(1, d)); if ((st.wall && map.wall ? u.side === 'blue' : (st.turn + u.id) % 2 === 1)) t = T.N - 1 - t;
+      u.t = t; u.hp -= RULES.orbitDecay;
+    } else if (S.orbital) {
       let q = (u.t % map.W + Math.round(map.W * 0.37)) % map.W; const r0 = Math.round((map.H - 1) / 2 + ((map.H - 1) / 2) * Math.sin(st.turn * 0.9 + u.id));
       if (st.wall && map.wall) { const w = map.wall; q = u.side === 'red' ? q % w.q0 : w.q1 + 1 + (q % (map.W - w.q1 - 1)); } // closed wall: the ground track stays over our own half (beta-tester fix)
       u.t = Math.max(0, Math.min(map.H - 1, r0)) * map.W + q; u.hp -= RULES.orbitDecay;
@@ -539,7 +551,7 @@ function resolveTurn(st, map, orders) {
     }
     if (fx) upkeep += FX.upkeepOf(st, s);
     const comeback = Math.min(4, Math.max(0, Math.floor((dcCount(st, OTHER[s]) - dcCount(st, s)) / 2)));
-    const inc = Math.max(0, 2 + Math.floor(territory(st, s) / 30) + Math.floor(3 * Math.sqrt(activeDcs(st, s))) + comeback - Math.round(upkeep));
+    const inc = Math.max(0, 2 + Math.floor(territory(st, s) / (map.econ ? map.econ.terrDiv : 30)) + Math.floor(3 * Math.sqrt(activeDcs(st, s))) + comeback - Math.round(upkeep));
     side.credits += side.disrupted > 0 ? Math.floor(inc * 0.8) : inc;
     const rf = st.reinforce && st.reinforce[s]; if (rf && (rf.until == null || st.turn <= rf.until)) side.credits += rf.perTurn || 0; // scenario reinforcement stream (sea-lift, off-map supply)
     if (st.turn % RULES.missileEvery === 0) side.missiles = Math.min(RULES.missileCap + Math.floor(dcCount(st, s) / 4), side.missiles + 1);
@@ -564,8 +576,8 @@ function placeSite(st, map, s, b) {
   if (halfOf(map, t) !== s || st.owner[t] !== id || map._prep.dcAt.has(t)) return;
   if (b.place === 'dc') {
     if (!st.wall || st._sim) return; // look-ahead simulations never mutate the map
-    if (dcCount(st, s) >= WF.maxDcs || side.credits < WF.dcCost) return;
-    if (map.dcs.some((d) => dist(map.W, d.t, t) < WF.dcSpacing)) return;
+    const WFm = wfOf(map); if (dcCount(st, s) >= WFm.maxDcs || side.credits < WFm.dcCost) return;
+    if (map.dcs.some((d) => dist(map, d.t, t) < WF.dcSpacing)) return;
     side.credits -= WF.dcCost;
     const n = map.dcs.filter((d) => d.home === s).length + 1;
     map.dcs.push({ name: (s === 'red' ? 'Red' : 'Blue') + ' DC-' + String(n).padStart(2, '0'), t, home: s, built: st.turn });
@@ -579,7 +591,7 @@ function placeSite(st, map, s, b) {
     const have = st.units.reduce((a, u) => a + (u.side === s && u.hp > 0 && spec(st, u).factory ? 1 : 0), 0);
     const cost = Math.max(WF.factoryCost, entry.s.cost);
     if (have >= WF.maxFactories || side.credits < cost || groundAt(st, t)) return;
-    if (st.units.reduce((n, u) => n + (u.side === s && u.hp > 0 ? 1 : 0), 0) + (st.fortify ? FX.capLoad(st, s) : 0) >= WF.unitCap) return; // a factory is a unit: it counts against the cap (beta-tester fix)
+    if (st.units.reduce((n, u) => n + (u.side === s && u.hp > 0 ? 1 : 0), 0) + (st.fortify ? FX.capLoad(st, s) : 0) >= wfOf(map).unitCap) return; // a factory is a unit: it counts against the cap (beta-tester fix)
     side.credits -= cost; spawn(st, s, 'factory', t);
     st.log.push(`${s.toUpperCase()} builds a war factory`); st.events.push({ k: 'factory', t, side: s });
   }
@@ -587,7 +599,7 @@ function placeSite(st, map, s, b) {
 
 function nearestOwnDc(st, map, side, t) {
   let best = null, bd = 1e9;
-  map.dcs.forEach((d, i) => { if (st.dcs[i].owner !== SIDE_ID[side]) return; const k = t == null ? i : dist(map.W, d.t, t); if (k < bd) { bd = k; best = i; } });
+  map.dcs.forEach((d, i) => { if (st.dcs[i].owner !== SIDE_ID[side]) return; const k = t == null ? i : dist(map, d.t, t); if (k < bd) { bd = k; best = i; } });
   return best;
 }
 
@@ -611,8 +623,8 @@ function checkWin(st, map, before) {
 }
 function nearestEnemyTile(st, map, u) {
   let best = null, bd = 1e9;
-  for (const e of st.units) if (e.side !== u.side && e.hp > 0) { const d = dist(map.W, u.t, e.t); if (d < bd) { bd = d; best = e.t; } }
-  map.dcs.forEach((d, i) => { if (st.dcs[i].owner === SIDE_ID[OTHER[u.side]]) { const k = dist(map.W, u.t, d.t); if (k < bd) { bd = k; best = d.t; } } });
+  for (const e of st.units) if (e.side !== u.side && e.hp > 0) { const d = dist(map, u.t, e.t); if (d < bd) { bd = d; best = e.t; } }
+  map.dcs.forEach((d, i) => { if (st.dcs[i].owner === SIDE_ID[OTHER[u.side]]) { const k = dist(map, u.t, d.t); if (k < bd) { bd = k; best = d.t; } } });
   return best;
 }
 
@@ -628,7 +640,7 @@ function frame(st, map) {
     dcs: st.dcs.map((d) => [d.owner, d.fw, d.fwMax, d.ids, d.blackout]), stats: stats(st, map), events: st.events, log: st.log, winner: st.winner, reason: st.reason,
     brk: st.brk && st.brk.level ? [st.brk.level, map._prep.zoneC, st.brk.zoneR] : 0, wall: st.wall ? 1 : 0, ...(st.fortify ? { forts: FX.frameRows(st) } : {}) };
 }
-const RX = { halfOf, groundAt, penFactor, spec, unitCap: WF.unitCap }; // what shared/fortify.js needs from the rules (no circular require)
+const RX = { halfOf, groundAt, penFactor, spec, unitCap: WF.unitCap, capOf: (map) => wfOf(map).unitCap }; // what shared/fortify.js needs from the rules (no circular require)
 
-module.exports = { FX, WF, inWall, halfOf, placeSite, firstSide, spec, penFactor, hexKmOf, turnDaysOf, RULES, actCount, alive, SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,
+module.exports = { FX, WF, wfOf, inWall, halfOf, placeSite, firstSide, spec, penFactor, hexKmOf, turnDaysOf, RULES, actCount, alive, SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,
   pathTo, groundAt, dcCount, territory, botCapacity, score, stats, frame, checkWin, nearestOwnDc };

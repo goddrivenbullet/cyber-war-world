@@ -3,13 +3,14 @@
 // (data/EVENT-SCHEMA.md): node / link / scan / attack / capture, line-delimited JSON.
 // Datacenters become nodes, same-team supply lanes become BB84 links, hacks become
 // "breach" attacks, supply/comms disruption becomes "tap" attacks that abort lanes.
-const { dist, center } = require('./hex');
+const { dist, center, topoOf } = require('./hex');
 const TEAM = ['neutral', 'red', 'blue'];
 const ABORT_ERR = 0.11;
 
 function nodeId(i) { return 'dc-' + String(i + 1).padStart(2, '0'); }
 function angleOf(map, i) {
   const d = map.dcs[i]; if (d.spoke != null) return d.spoke;
+  if (map.topo) { const ll = require('./topo').lonLat(topoOf(map), d.t); return Math.round((ll[0] + 360) % 360); }
   const [x, y] = center(map.W, d.t), cx = (map.W + 0.5) / 2, cy = ((map.H - 1) * 0.866 + 1) / 2;
   return Math.round(((Math.atan2(-(y - cy), x - cx) * 180) / Math.PI + 360) % 360);
 }
@@ -21,7 +22,7 @@ function lanes(map, dcs) { // each owned DC links to its nearest same-team DC
   const out = new Map();
   dcs.forEach((d, i) => {
     if (!d[0]) return; let best = -1, bd = 1e9;
-    dcs.forEach((e, j) => { if (j !== i && e[0] === d[0]) { const k = dist(map.W, map.dcs[i].t, map.dcs[j].t); if (k < bd) { bd = k; best = j; } } });
+    dcs.forEach((e, j) => { if (j !== i && e[0] === d[0]) { const k = dist(map, map.dcs[i].t, map.dcs[j].t); if (k < bd) { bd = k; best = j; } } });
     if (best >= 0) { const [a, b] = i < best ? [i, best] : [best, i]; out.set(`lane-${a + 1}-${b + 1}`, { from: nodeId(a), to: nodeId(b), team: d[0] }); }
   });
   return out;

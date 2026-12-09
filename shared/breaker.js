@@ -12,7 +12,7 @@
 //     (or the zone centre), and commanders see `breaker.level` and switch to all-out offence
 // Everything is symmetric (same numbers for both colours, no doctrine input). Any progress
 // resets the counter and lifts all effects. Repeat stalls re-arm after N, N/2, N/4 (min 8) turns.
-const { dist, center } = require('./hex');
+const { dist, center, topoOf } = require('./hex');
 const { env: ENV } = require('./host'); // portable: no process.env in the core
 
 const BRK = {
@@ -24,6 +24,7 @@ const CEILING = +(ENV.TURN_CEILING || 5000);
 
 function zoneCenter(map) {
   if (map._prep.zoneC != null) return map._prep.zoneC;
+  if (map.topo) return zoneCenterCurved(map);
   const homes = { red: [], blue: [] };
   map.dcs.forEach((d) => { if (d.home) homes[d.home].push(center(map.W, d.t)); });
   const mean = (a) => a.reduce((s, p) => [s[0] + p[0] / a.length, s[1] + p[1] / a.length], [0, 0]);
@@ -32,7 +33,23 @@ function zoneCenter(map) {
   else { cx = map.W / 2; cy = map.H * 0.433; }
   let best = -1, bd = 1e18;
   for (let t = 0; t < map.W * map.H; t++) { if (map.terrain[t] === '.') continue; const [x, y] = center(map.W, t); const d = (x - cx) ** 2 + (y - cy) ** 2; if (d < bd || (d === bd && t < best)) { bd = d; best = t; } }
-  let r0 = 0; for (let t = 0; t < map.W * map.H; t++) if (map.terrain[t] !== '.') r0 = Math.max(r0, dist(map.W, best, t));
+  let r0 = 0; for (let t = 0; t < map.W * map.H; t++) if (map.terrain[t] !== '.') r0 = Math.max(r0, dist(map, best, t));
+  map._prep.zoneC = best; map._prep.zoneR0 = r0;
+  return best;
+}
+// Curved maps (band, cylinder, globe): the zone centre is the land tile most nearly equidistant from the two sides' home
+// datacenters (ties: nearer to both, then the lower index), so on a globe it sits on the wall belt, never at a pole.
+function zoneCenterCurved(map) {
+  const T = topoOf(map), homes = { red: [], blue: [] };
+  map.dcs.forEach((d) => { if (d.home) homes[d.home].push(d.t); });
+  const near = (set, t) => { let b = 1e9; for (const h of set) { const d = T.dist(h, t); if (d < b) b = d; } return b; };
+  let best = -1, bk = null;
+  for (let t = 0; t < T.N; t++) {
+    if (map.terrain[t] === '.') continue;
+    const a = homes.red.length ? near(homes.red, t) : 0, b = homes.blue.length ? near(homes.blue, t) : 0, k = [Math.abs(a - b), a + b];
+    if (!bk || k[0] < bk[0] || (k[0] === bk[0] && k[1] < bk[1])) { bk = k; best = t; }
+  }
+  let r0 = 0; for (let t = 0; t < T.N; t++) if (map.terrain[t] !== '.') r0 = Math.max(r0, T.dist(best, t));
   map._prep.zoneC = best; map._prep.zoneR0 = r0;
   return best;
 }
@@ -75,7 +92,7 @@ function updateProgress(st, map, act, terr) {
   b.level = lvl; b.maxLevel = Math.max(b.maxLevel, lvl);
   if (lvl) { b.activeTurns++; zoneCenter(map); b.zoneR = Math.max(1, Math.round(map._prep.zoneR0 * Math.max(0, 1 - lvl / 9))); }
 }
-function inZone(st, map, t) { const b = st.brk; return !b || !b.level || dist(map.W, map._prep.zoneC, t) <= b.zoneR; }
+function inZone(st, map, t) { const b = st.brk; return !b || !b.level || dist(map, map._prep.zoneC, t) <= b.zoneR; }
 // Forced engagement: synthesize a move for every unit that has no order.
 function forcedMoves(st, map, side, orders, nearestEnemy) {
   const b = st.brk; if (!b || b.level < BRK.forceLevel) return orders;

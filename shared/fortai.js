@@ -7,7 +7,7 @@
 // scores use only depth from the wall, distances and mirrored tie-breaks (the Warfront map is point-symmetric).
 const R = require('./rules');
 const FX = require('./fortify');
-const { dist, within } = require('./hex');
+const { dist, within, topoOf } = require('./hex');
 const SEP = { mines: 2, gunnest: 3, sam: 3, radar: 8 }; // minimum spacing between two of our own of a kind
 
 // Temperament per preset war plan: share = max fraction of this turn's credits spent on structures; weights = kind mix.
@@ -51,7 +51,22 @@ function planFor(strat, defense) {
   }
   return p;
 }
-const depthOf = (map, side, t) => { const q = t % map.W; return side === 'red' ? map.wall.q0 - q : q - map.wall.q1; };
+// Depth behind the wall (1 = touching it). Curved maps (band / cylinder / globe, shared/topo.js) use the topology's own
+// wall-distance field, so the planner works the same on the seam front of a cylinder and around the globe's equator.
+const depthOf = (map, side, t) => { const T = map.topo ? topoOf(map) : null; if (T) return T.front.depth[t]; const q = t % map.W; return side === 'red' ? map.wall.q0 - q : q - map.wall.q1; };
+// Maps without a centre wall (historical scenarios, the world map): depth = hex steps from the nearest tile this side does
+// not hold (its current front line), by BFS over the land graph. Same meaning as the wall depth: 1 = on the front.
+function frontDepth(st, map, side) {
+  const N = map.W * map.H, id = R.SIDE_ID[side], nb = map._prep.nb, d = new Int32Array(N).fill(-1); let q = [];
+  for (let t = 0; t < N; t++) if (map.terrain[t] !== '.' && st.owner[t] !== id) { d[t] = 0; q.push(t); }
+  while (q.length) { const nx = []; for (const t of q) for (const u of nb[t]) if (d[u] < 0) { d[u] = d[t] + 1; nx.push(u); } q = nx; }
+  let max = 1; for (let t = 0; t < N; t++) if (d[t] > max) max = d[t];
+  return { at: (t) => (d[t] < 0 ? max : d[t]), max };
+}
+// Position along the front ("row" on the flat map; lane bucket on curved maps) and the distance between two such positions.
+const rowOf = (map) => { const T = map.topo ? topoOf(map) : null; if (!T) return { row: (t) => (t / map.W) | 0, gap: (a, b) => Math.abs(a - b) }; const F = T.front, LN = F.laneN;
+  return { row: (t) => Math.floor(F.lane[t] * LN), gap: (a, b) => { const d = Math.abs(a - b); return F.laneWrap ? Math.min(d, LN - d) : d; } }; };
+const halfDepth = (map) => { const T = map.topo ? topoOf(map) : null; return T ? T.front.maxDepth : map.W / 2 - 1; };
 
 // Everything the site scorers need, computed once per call. Look-ahead sims (st._sim) share one context per side and
 // simulated turn (the candidate tiles barely change between macro plans); bestSite re-checks occupancy. Real turns always recompute.
@@ -64,12 +79,14 @@ function context(st, map, side) {
 function context0(st, map, side) {
   const id = R.SIDE_ID[side], N = map.W * map.H, P = map._prep, foe = R.OTHER[side];
   const assets = [];
-  map.dcs.forEach((d, i) => { if (st.dcs[i] && st.dcs[i].owner === id && R.halfOf(map, d.t) === side) assets.push(d.t); });
+  const walled = !!map.wall, mineHalf = (t) => !walled || R.halfOf(map, t) === side; // no wall: any land the side holds
+  const FD = walled ? null : frontDepth(st, map, side), dOf = FD ? (t) => FD.at(t) : (t) => depthOf(map, side, t);
+  map.dcs.forEach((d, i) => { if (st.dcs[i] && st.dcs[i].owner === id && mineHalf(d.t)) assets.push(d.t); });
   const unitAt = new Map(); for (const u of st.units) if (u.hp > 0 && R.spec(st, u).ground) unitAt.set(u.t, u);
   for (const u of st.units) if (u.side === side && u.hp > 0 && R.spec(st, u).factory) assets.push(u.t);
   const cands = [];
   for (let t = 0; t < N; t++) {
-    if (st.owner[t] !== id || map.terrain[t] === '.' || R.halfOf(map, t) !== side || P.dcAt.has(t) || FX.at(st, t)) continue;
+    if (st.owner[t] !== id || map.terrain[t] === '.' || !mineHalf(t) || P.dcAt.has(t) || FX.at(st, t)) continue;
     const u = unitAt.get(t); if (u && (u.side !== side || R.spec(st, u).factory)) continue;
     cands.push(t);
   }
@@ -78,16 +95,16 @@ function context0(st, map, side) {
   for (const u of st.units) if (u.side === foe && u.hp > 0) { const S = R.spec(st, u); if (S.air) air++; else if (S.ground && S.atk > 0) ground++; }
   const lib = (st.lib && st.lib[foe]) || {}; for (const d of Object.values(lib)) if (d && d.s && d.s.air && d.id && !['drone', 'heli', 'jet', 'loiter'].includes(d.id)) air += 0.5; // invented aircraft seen
   const foeG = st.units.filter((u) => u.side === foe && u.hp > 0 && R.spec(st, u).ground);
-  const threatened = assets.filter((a) => foeG.some((u) => dist(map.W, u.t, a) <= 5));
+  const threatened = assets.filter((a) => foeG.some((u) => dist(map, u.t, a) <= 5));
   // per-candidate geometry, computed once per call (the site scorers run for every pick)
-  const row = (t) => (t / map.W) | 0, aRow = assets.map(row), aDwOf = assets.map((a) => depthOf(map, side, a));
+  const RW = rowOf(map), row = RW.row, aRow = assets.map(row), aDwOf = assets.map((a) => dOf(a));
   const info = new Map();
   for (const t of cands) {
-    let near = 1e9, ni = -1; for (let i = 0; i < assets.length; i++) { const d = dist(map.W, assets[i], t); if (d < near) { near = d; ni = i; } }
-    let rowD = 1e9; const r = row(t); for (const ar of aRow) rowD = Math.min(rowD, Math.abs(ar - r));
-    info.set(t, { dw: depthOf(map, side, t), r, near, nearA: ni >= 0 ? assets[ni] : -1, aDw: ni >= 0 ? aDwOf[ni] : map.W / 2 - 1, rowD: assets.length ? rowD : 0, choke: choke(t) });
+    let near = 1e9, ni = -1; for (let i = 0; i < assets.length; i++) { const d = dist(map, assets[i], t); if (d < near) { near = d; ni = i; } }
+    let rowD = 1e9; const r = row(t); for (const ar of aRow) rowD = Math.min(rowD, RW.gap(ar, r));
+    info.set(t, { dw: dOf(t), r, near, nearA: ni >= 0 ? assets[ni] : -1, aDw: ni >= 0 ? aDwOf[ni] : FD ? FD.max : halfDepth(map), rowD: assets.length ? rowD : 0, choke: choke(t) });
   }
-  return { id, assets, cands, info, air, ground, threatened, half: map.W / 2 - 1, row };
+  return { id, assets, cands, info, air, ground, threatened, half: FD ? FD.max : halfDepth(map), row };
 }
 function siteScore(k, t, C, st, map, side, layout, mine) {
   const I = C.info.get(t), dw = I.dw, r = I.r, near = I.near, nearA = I.nearA, rowD = I.rowD, aDw = I.aDw, choke = I.choke;
@@ -100,7 +117,7 @@ function siteScore(k, t, C, st, map, side, layout, mine) {
         return -3 * Math.abs(dw - d0) - 0.25 * rowD + 1.5 * choke + (mine.blk.line.has(t) ? 1 : 0);
       }
       // battle (or ring layout): close the approach to the most threatened asset
-      const tgt = C.threatened.length ? C.threatened : C.assets; let dd = 1e9; for (const a of tgt) dd = Math.min(dd, dist(map.W, a, t));
+      const tgt = C.threatened.length ? C.threatened : C.assets; let dd = 1e9; for (const a of tgt) dd = Math.min(dd, dist(map, a, t));
       if (dd !== 2) return null;
       return -0.5 * dw + 1.5 * choke;
     }
@@ -115,7 +132,7 @@ function siteScore(k, t, C, st, map, side, layout, mine) {
     case 'sam': {
       if (!spaced('sam') || dw < 2) return null;
       let cov = 0, fresh = 0;
-      for (const a of C.assets) if (dist(map.W, a, t) <= FX.KINDS.sam.samRange) { cov++; if (!mine.blk.covered.has(a)) fresh++; }
+      for (const a of C.assets) if (dist(map, a, t) <= FX.KINDS.sam.samRange) { cov++; if (!mine.blk.covered.has(a)) fresh++; }
       if (!cov) return null;
       return 4 * fresh + cov - 0.05 * dw;
     }
@@ -142,7 +159,7 @@ function bestSite(k, C, st, map, side, layout, mine, taken) {
 }
 // Adds { fort, t } builds to orders; returns credits left. o = { mode: 'auto'|'dig'|'none', defense, strat }.
 function planForts(st, map, side, credits, orders, o = {}) {
-  if (!st.fortify || !map.wall) return credits;
+  if (!st.fortify || !(map.wall || map.kind === 'grid')) return credits; // Warfront halves, or a historical scenario map (no wall: own front line, see frontDepth)
   const defense = o.defense || null;
   let mode = o.mode || (defense && defense.posture === 'dig' ? 'dig' : defense && defense.posture === 'none' ? 'none' : 'auto');
   if (mode === 'none') return credits;
@@ -156,9 +173,9 @@ function planForts(st, map, side, credits, orders, o = {}) {
   // spacing / adjacency lookups, kept up to date as we pick (the scorers run for every candidate tile)
   mine.blk = { mines: new Set(), gunnest: new Set(), sam: new Set(), radar: new Set(), line: new Set(), covered: new Set() };
   const note = (f) => {
-    const sep = SEP[f.k]; if (sep) for (const v of within(map.W, map.H, f.t, sep - 1)) mine.blk[f.k].add(v);
+    const sep = SEP[f.k]; if (sep) for (const v of within(map, f.t, sep - 1)) mine.blk[f.k].add(v);
     if (f.k === 'wall' || f.k === 'tanktrap') for (const v of map._prep.nb[f.t]) mine.blk.line.add(v);
-    if (f.k === 'sam') for (const a of C.assets) if (dist(map.W, a, f.t) <= FX.KINDS.sam.samRange) mine.blk.covered.add(a);
+    if (f.k === 'sam') for (const a of C.assets) if (dist(map, a, f.t) <= FX.KINDS.sam.samRange) mine.blk.covered.add(a);
   };
   for (const f of mine) note(f);
   const w = { ...plan.w };
@@ -198,7 +215,7 @@ function strikeTarget(st, map, side, t, reach) {
   let best = null, bv = -1e9;
   for (const f of st.forts || []) {
     if (f.side === side || f.hp <= 0 || (FX.KINDS[f.k].hidden && !f.rev)) continue;
-    const d = dist(map.W, t, f.t); if (d > reach) continue;
+    const d = dist(map, t, f.t); if (d > reach) continue;
     const v = (PRIO[f.k] || 0) * 10 - d - f.hp * 0.1; if (v > bv || (v === bv && best && f.id < best.id)) { bv = v; best = f; }
   }
   return best;

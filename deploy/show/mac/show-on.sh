@@ -10,6 +10,10 @@ LABEL=com.botforge.cwshow; PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
 TS_IP=${TS_IP:-100.113.171.80}; LAP_IP=${LAP_IP:-100.120.227.122}; DESK_IP=${DESK_IP:-100.84.223.32}
 WORKERS=${WORKERS:-9}; OM_LLM=${OVERMIND_LLM:-0}; TURN_MS=${TURN_DELAY_MS:-1800}
 TGZ=${1:-$OM/show-cw.tgz}
+# Show upgrades (docs-dev/UPGRADE-ROLLOUT.md): growing curved field, fortifications, historical scenarios. Override per run, e.g.
+#   MAP_GROWTH=0 bash show-on.sh   (flat 50x50 field again)      FORTIFY=0 bash show-on.sh   (no structures)
+#   SCENARIO_ROTATION=all SCENARIO_EVERY=3 bash show-on.sh   (every third KOTH round is a historical battle)
+GROWTH=${MAP_GROWTH:-1}; GROWTH_BY=${MAP_GROWTH_BY:-show}; STAGE=${MAP_STAGE:-}; FORT=${FORTIFY:-1}; SC_ROT=${SCENARIO_ROTATION:-}; SC_EVERY=${SCENARIO_EVERY:-1}
 # Commander token (optional): if $S/commander.token exists, the engine requires it for commander rights (see docs-dev/SHOW-COMMANDER-TOKEN.md). Never printed.
 TOKXML=""; if [ -s $S/commander.token ]; then TOKXML="<key>COMMANDER_TOKEN</key><string>$(tr -d '\r\n' < $S/commander.token)</string>"; fi
 mkdir -p $S/data $S/logs; rm -rf $S/cw; mkdir -p $S/cw; tar xzf "$TGZ" -C $S/cw
@@ -25,6 +29,8 @@ cat > $PLIST <<EOF
     <key>HOST</key><string>$TS_IP</string><key>PORT</key><string>8080</string>
     <key>ALLOW_IPS</key><string>$LAP_IP,$DESK_IP,$TS_IP</string><key>SPECTATOR_IPS</key><string>${SPEC_IPS:-}</string>$TOKXML
     <key>MAP_KIND</key><string>warfront</string><key>MAP_SIZE</key><string>50</string><key>SEED</key><string>5000</string>
+    <key>MAP_GROWTH</key><string>$GROWTH</string><key>MAP_GROWTH_BY</key><string>$GROWTH_BY</string><key>MAP_STAGE</key><string>$STAGE</string><key>FORTIFY</key><string>$FORT</string>
+    <key>SCENARIO_ROTATION</key><string>$SC_ROT</string><key>SCENARIO_EVERY</key><string>$SC_EVERY</string>
     <key>BUILD_MS</key><string>30000</string><key>BUILD_DELAY_MS</key><string>700</string><key>TURN_DELAY_MS</key><string>$TURN_MS</string>
     <key>BUDGET_PCT</key><string>0.8</string><key>SEARCH_WORKERS</key><string>$WORKERS</string><key>SEARCH_MAX_WIDTH</key><string>${MAX_WIDTH:-8}</string><key>SEARCH_REPLIES</key><string>${REPLIES:-1}</string>
     <key>LOOP</key><string>1</string><key>LOOP_PAUSE_MS</key><string>20000</string><key>UNIT_CAP</key><string>150</string><key>TURN_CEILING</key><string>400</string>
@@ -44,4 +50,5 @@ launchctl bootout gui/$UIDN/$LABEL 2>/dev/null || true
 launchctl enable gui/$UIDN/$LABEL
 launchctl bootstrap gui/$UIDN $PLIST
 sleep 4; launchctl list | grep -E 'botforge' || true
+echo "upgrades: MAP_GROWTH=$GROWTH (by $GROWTH_BY${STAGE:+, stage $STAGE}) FORTIFY=$FORT SCENARIO_ROTATION=${SC_ROT:-off} SCENARIO_EVERY=$SC_EVERY"
 curl -s -m 4 http://$TS_IP:8080/api/health | head -c 200; echo

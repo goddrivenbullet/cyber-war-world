@@ -6,14 +6,14 @@
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const ROOT = path.join(__dirname, '..'), OUT = path.resolve(ROOT, process.env.SITE_OUT || 'site-out'), PUB = path.join(ROOT, 'viewer/public');
 const ASSETS_ONLY = process.argv.includes('--assets-only');
-const SITE_VERSION = process.env.SITE_VERSION || '10';
+const SITE_VERSION = process.env.SITE_VERSION || '11';
 fs.mkdirSync(OUT, { recursive: true });
 if (!ASSETS_ONLY) {
   fs.rmSync(path.join(OUT, 'matches'), { recursive: true, force: true });
   fs.mkdirSync(path.join(OUT, 'matches'), { recursive: true });
   fs.mkdirSync(path.join(OUT, 'feeds'), { recursive: true });
 }
-for (const f of ['index.html', 'style.css', 'app.js', 'render.js', 'range.js', 'interact.js', 'units.js', 'forts.js', 'theme.js', 'theme.css', 'skull.svg', 'logo.jpg']) fs.copyFileSync(path.join(PUB, f), path.join(OUT, f));
+for (const f of ['index.html', 'style.css', 'app.js', 'render.js', 'range.js', 'interact.js', 'units.js', 'forts.js', 'topo.js', 'globe.js', 'theme.js', 'theme.css', 'skull.svg', 'logo.jpg']) fs.copyFileSync(path.join(PUB, f), path.join(OUT, f));
 // Cache-busting: rewrites every ?v=N in index.html to SITE_VERSION so browsers refetch scripts.
 { const f = path.join(OUT, 'index.html'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\?v=\d+/g, '?v=' + SITE_VERSION)); }
 fs.writeFileSync(path.join(OUT, 'config.js'), "window.CW_CONFIG = { live: false, matchesIndex: 'matches/index.json' };\n");

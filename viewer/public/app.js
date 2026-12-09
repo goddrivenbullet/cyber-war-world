@@ -23,11 +23,51 @@
   const maxZoom = () => Math.max(8, Math.min(40, rep ? rep.map.W / 3 : 8));
   function clampView() {
     view.z = Math.max(1, Math.min(maxZoom(), view.z));
-    view.px = Math.max(cv.width * 0.25 - cv.width * view.z, Math.min(cv.width * 0.75, view.px));
+    if (rep && R.isWrap(rep.map)) { const w = R.layout(rep.map, mapRect()).wrapW * view.z; if (w > 0) { while (view.px > 0) view.px -= w; while (view.px < -w) view.px += w; } } // cylinder: sideways pan wraps around
+    else view.px = Math.max(cv.width * 0.25 - cv.width * view.z, Math.min(cv.width * 0.75, view.px));
     view.py = Math.max(cv.height * 0.25 - cv.height * view.z, Math.min(cv.height * 0.75, view.py));
   }
   const touchView = () => { gestureUntil = performance.now() + 170; dirty = true; };
-  function resetView() { view.z = 1; view.px = 0; view.py = 0; touchView(); updateTip(); }
+  function resetView() { view.z = 1; view.px = 0; view.py = 0; if (globe) globe.reset(); touchView(); updateTip(); }
+  // ---- globe view (MAP_GROWTH stages 4-5): a WebGL canvas over the 2D one; drag rotates, pinch / wheel zooms, tap pins a cell ----
+  const glcv = $('gl'); let globe = null;
+  const isGlobe = () => !!(rep && rep.map && rep.map.topo && rep.map.topo.shape === 'sphere' && globe);
+  function setupGlobe() {
+    const want = !!(rep && rep.map && rep.map.topo && rep.map.topo.shape === 'sphere');
+    if (want && !globe && window.CWGlobe) { try { globe = window.CWGlobe.create(glcv); } catch (e) { globe = null; } }
+    const on = want && !!globe; glcv.classList.toggle('hidden', !on); cv.classList.toggle('hidden', on);
+    $('board').classList.toggle('globe', on);
+    const hint = document.querySelector('.board .hint');
+    if (hint) hint.textContent = on ? 'Drag to rotate the globe · pinch or scroll to zoom · tap a cell for details' : rep && R.isWrap(rep.map) ? 'Drag sideways to go around the cylinder · pinch or scroll to zoom · tap anything for details' : 'Scroll or pinch to zoom · drag to pan · hover or tap anything for details';
+    const b = $('stage'), tp = rep && rep.map && rep.map.topo;
+    if (!b) return;
+    if (!tp) { b.classList.add('hidden'); return; }
+    const S = (window.CWTopo && window.CWTopo.STAGES) || [], st = S.find((x) => x.stage === tp.stage);
+    const cells = tp.shape === 'sphere' ? (10 * tp.f * tp.f + 2) : tp.W * tp.H;
+    b.textContent = (tp.stage ? 'Stage ' + tp.stage + '/' + S.length + ' · ' : '') + (st ? st.label : tp.shape) + ' · ' + (tp.shape === 'sphere' ? cells.toLocaleString() + ' cells' : tp.W + '×' + tp.H) + ' · curvature ' + tp.curv;
+    b.classList.remove('hidden');
+    if (want && !globe) b.textContent += ' · (this device has no WebGL: globe view unavailable)';
+  }
+  const glToCv = (x, y) => [x * cv.width / Math.max(1, glcv.width), y * cv.height / Math.max(1, glcv.height)];
+  { const gp = new Map(); let gdrag = null, gpinch = null;
+    const toGl = (e) => { const r = glcv.getBoundingClientRect(); return [(e.clientX - r.left) * (glcv.width / r.width), (e.clientY - r.top) * (glcv.height / r.height)]; };
+    glcv.addEventListener('pointerdown', (e) => { glcv.setPointerCapture(e.pointerId); const [x, y] = toGl(e); gp.set(e.pointerId, { x, y }); if (gp.size === 1) gdrag = { x0: e.clientX, y0: e.clientY, moved: false }; else if (gp.size === 2) { const [a, b] = [...gp.values()]; gpinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; if (gdrag) gdrag.moved = true; } });
+    glcv.addEventListener('pointermove', (e) => {
+      const [x, y] = toGl(e), p = gp.get(e.pointerId);
+      if (p && globe) {
+        const dx = x - p.x, dy = y - p.y; p.x = x; p.y = y;
+        if (gp.size >= 2 && gpinch) { const [a, b] = [...gp.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1; globe.zoom(d / gpinch.d); gpinch.d = d; dirty = true; }
+        else if (gdrag) { if (!gdrag.moved && Math.hypot(e.clientX - gdrag.x0, e.clientY - gdrag.y0) > 5) gdrag.moved = true; if (gdrag.moved) { globe.rotate(dx, dy); hoverT = -1; updateTip(); dirty = true; } }
+      } else if (e.pointerType === 'mouse' && globe) { const t = globe.pick(x, y); if (t !== hoverT) { hoverT = t; const c = glToCv(x, y); updateTip(c[0], c[1]); } }
+    });
+    const gend = (e) => {
+      if (!gp.has(e.pointerId)) return; gp.delete(e.pointerId);
+      if (!gp.size && gdrag && !gdrag.moved && e.type === 'pointerup' && globe) { const [x, y] = toGl(e), t = globe.pick(x, y); if (t < 0 || t === pinT) { pinT = -1; hlPin = null; } else { pinT = t; hlPin = null; } hoverT = e.pointerType === 'mouse' ? t : -1; const c = glToCv(x, y); updateTip(c[0], c[1]); }
+      if (gp.size < 2) gpinch = null; if (!gp.size) gdrag = null; else gdrag = { x0: 0, y0: 0, moved: true };
+    };
+    glcv.addEventListener('pointerup', gend); glcv.addEventListener('pointercancel', gend);
+    glcv.addEventListener('wheel', (e) => { e.preventDefault(); if (!globe) return; const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; globe.zoom(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0016))); dirty = true; }, { passive: false });
+  }
   function zoomAt(cx, cy, k) { const nz = Math.max(1, Math.min(maxZoom(), view.z * k)), k2 = nz / view.z; view.px = cx - (cx - view.px) * k2; view.py = cy - (cy - view.py) * k2; view.z = nz; clampView(); touchView(); }
   const toCanvas = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * (cv.width / r.width), (e.clientY - r.top) * (cv.height / r.height)]; };
   const toWorld = (cx, cy) => [(cx - view.px) / view.z, (cy - view.py) / view.z];
@@ -71,7 +111,8 @@
     if (!rep || t < 0 || !rep.frames[fi]) { tip.classList.add('hidden'); tipKey = ''; return; }
     const key = fi + ':' + t + ':' + (pinT >= 0 ? 1 : 0) + ':' + F.trapView;
     if (key !== tipKey) { const d = I.describeTile(rep, fi, t, { trapView: F.trapView }); if (!d) { tip.classList.add('hidden'); return; } buildTip(d); tipKey = key; tip.classList.remove('hidden'); }
-    if (pinT >= 0) { const L = R.layout(rep.map, mapRect()), p = R.tileXY(rep.map, L, pinT), s = toScreen(p[0], p[1]); placeTip(s[0], s[1]); } else placeTip(tipAt[0], tipAt[1]);
+    if (pinT >= 0 && isGlobe()) { const p = globe.project(pinT); if (p) { const c = glToCv(p[0], p[1]); placeTip(c[0], c[1]); } else placeTip(tipAt[0], tipAt[1]); }
+    else if (pinT >= 0) { const L = R.layout(rep.map, mapRect()), p = R.tileXY(rep.map, L, pinT), s = toScreen(p[0], p[1]); placeTip(s[0], s[1]); } else placeTip(tipAt[0], tipAt[1]);
     dirty = true;
   }
 
@@ -117,11 +158,11 @@
     zoomAt(cx, cy, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0016))); hoverT = tileAt(cx, cy); updateTip(cx, cy);
   }, { passive: false });
   cv.addEventListener('dblclick', (e) => { const [cx, cy] = toCanvas(e); zoomAt(cx, cy, 2); });
-  $('zin').onclick = () => zoomAt(cv.width / 2, cv.height / 2, 1.5);
-  $('zout').onclick = () => zoomAt(cv.width / 2, cv.height / 2, 1 / 1.5);
+  $('zin').onclick = () => { if (isGlobe()) { globe.zoom(1.5); dirty = true; } else zoomAt(cv.width / 2, cv.height / 2, 1.5); };
+  $('zout').onclick = () => { if (isGlobe()) { globe.zoom(1 / 1.5); dirty = true; } else zoomAt(cv.width / 2, cv.height / 2, 1 / 1.5); };
   $('zreset').onclick = resetView;
   function focusTiles(tiles) { // centre the map on log-entry tiles (keeps the zoom level)
-    if (!rep || !tiles.length) return; const L = R.layout(rep.map, mapRect());
+    if (!rep || !tiles.length) return; if (isGlobe()) { globe.face(tiles[0]); dirty = true; return; } const L = R.layout(rep.map, mapRect());
     let sx = 0, sy = 0; for (const t of tiles) { const p = R.tileXY(rep.map, L, t); sx += p[0]; sy += p[1]; } sx /= tiles.length; sy /= tiles.length;
     if (view.z > 1.05) { view.px = cv.width / 2 - sx * view.z; view.py = cv.height / 2 - sy * view.z; clampView(); touchView(); }
   }
@@ -131,8 +172,8 @@
   function fresh(mode, redDoc, blueDoc) {
     fi = 0; anim = 0; pinT = -1; hoverT = -1; hlHover = hlPin = null; updateTip(); $('mode').textContent = mode; $('redDoc').textContent = redDoc; $('blueDoc').textContent = blueDoc; log.rep = null; log.dirty = true; dirty = true;
   }
-  function setRep(r, mode, keepView) { rep = r; scene = null; fresh(mode, r.meta && r.meta.red ? '· ' + r.meta.red : '', r.meta && r.meta.blue ? '· ' + r.meta.blue : ''); if (!keepView) resetView(); updateHud(); }
-  function setScene(s, mode) { scene = s; rep = null; fresh(mode, '', ''); resetView(); updateHud(); }
+  function setRep(r, mode, keepView) { rep = r; scene = null; setupGlobe(); fresh(mode, r.meta && r.meta.red ? '· ' + r.meta.red : '', r.meta && r.meta.blue ? '· ' + r.meta.blue : ''); if (!keepView) resetView(); updateHud(); }
+  function setScene(s, mode) { scene = s; rep = null; setupGlobe(); fresh(mode, '', ''); resetView(); updateHud(); }
 
   // ---- action log (scrollable, filterable, hover/tap highlights) ----
   const LOGMAX = 1500, ul = $('log');
@@ -280,7 +321,10 @@
     if (dirty) {
       dirty = false; const d = dpr(), rect = { x: 8 * d, y: 8 * d, w: cv.width - 16 * d, h: cv.height - 16 * d };
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#071018'; ctx.fillRect(0, 0, cv.width, cv.height);
-      if (rep && rep.frames[fi]) { const L = R.draw(ctx, rep, fi, rect, Math.min(1, anim), { labels: cv.width > 900 || view.z > 2, view, cw: cv.width, ch: cv.height, settled, trapView: F.trapView }); drawHighlights(L); }
+      if (rep && rep.frames[fi] && isGlobe()) { // globe: highlights are tinted cells and rings drawn by the globe itself
+        const hl = [hoverT >= 0 && pinT < 0 ? hoverT : -1, pinT].filter((t) => t >= 0), lh = hlHover || hlPin;
+        globe.draw(rep, fi, Math.min(1, anim), { highlight: hl, rings: lh ? lh.tiles : [], trapView: F.trapView });
+      } else if (rep && rep.frames[fi]) { const L = R.draw(ctx, rep, fi, rect, Math.min(1, anim), { labels: cv.width > 900 || view.z > 2, view, cw: cv.width, ch: cv.height, settled, trapView: F.trapView }); drawHighlights(L); }
       else if (scene) { ctx.save(); ctx.translate(view.px, view.py); ctx.scale(view.z, view.z); RG.draw(ctx, scene, fi, { x: 0, y: 0, w: cv.width, h: cv.height }, Math.min(1, anim), clock); ctx.restore(); }
       else { ctx.fillStyle = '#8BA3B8'; ctx.font = (16 * d) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Waiting for a match…', cv.width / 2, cv.height / 2); }
     }
@@ -420,7 +464,7 @@
       if (!o) { o = opt(u, 'replay · ' + u.split('/').pop()); sel.appendChild(o); }
       sel.value = u;
     };
-    if (q.get('replay') && safe(q.get('replay'))) { showInSel(q.get('replay')); loadUrl(q.get('replay')); }
+    if (q.get('replay') && safe(q.get('replay'))) { showInSel(q.get('replay')); await loadUrl(q.get('replay')); const t = parseInt(q.get('t'), 10); if (t > 0 && rep) { fi = Math.min(t, count() - 1); anim = 1; playing = false; $('play').textContent = '▶'; log.dirty = true; dirty = true; updateHud(); } }
     else if (q.get('range') && safe(q.get('range'))) { showInSel(q.get('range')); loadUrl(q.get('range')); }
     else if (CFG.live) connectLive();
     else if (idx && idx.matches.length) { $('matchSel').value = idx.matches[0].file; loadUrl(idx.matches[0].file); }

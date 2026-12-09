@@ -2,9 +2,11 @@
 
 For the worker who owns `engine/server.js`, the commander, the viewer and `deploy/show`. Nothing in this branch touches those files.
 
+**Status: wired.** engine/server.js picks each match through shared/showplan.js, which calls scenarioForMatch(env, matchIndex). Precedence, KOTH/DUEL handling (one scenario per round, played as written because the seats already swap colour every game) and SCENARIO_EVERY are in docs-dev/UPGRADE-ROLLOUT.md. The rest of this file is the original integration brief.
+
 ## What exists
 - `SCENARIO=<id>` already works through the engine (`loadScenario` accepts an id or a path). It plays one scenario, every match, unswapped. Ids: `thermopylae agincourt austerlitz gettysburg stalingrad normandy`.
-- `SCENARIO_ROTATION=all` (or `a,b,c`, a comma list; `all` is alphabetical) is read by `scenarioForMatch(env, matchIndex)` in `shared/scenario.js`. **The engine does not call it yet**; that is the one change the show needs.
+- `SCENARIO_ROTATION=all` (or `a,b,c`, a comma list; `all` is alphabetical) is read by `scenarioForMatch(env, matchIndex)` in `shared/scenario.js`. The engine calls it through shared/showplan.js.
 
 ## Steps
 1. **Pick the scenario for each game.** Keep a global game counter `matchIndex` (0, 1, 2, ...) and at the start of each game:

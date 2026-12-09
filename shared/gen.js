@@ -2,7 +2,7 @@
 // World generator. kind 'us' = stylized continental US; kind 'fractal' = fictional
 // zeta-seeded continent of any size. Same (kind, size, seed) => identical map.
 const { zetaRng, zetaNoise, zeroToXY, ZETA_ZEROS } = require('./zeta');
-const { neighbors, center, dist } = require('./hex');
+const { neighbors, center, dist, topoOf } = require('./hex');
 const US = require('./usdata');
 const { WHEEL, RING_FRACS, ringsForSize } = require('./wheel');
 
@@ -47,7 +47,7 @@ function generateMap(opts = {}) {
     m.homeRegions = { red: m.homeRegions.blue, blue: m.homeRegions.red }; m.swapped = true;
     return m;
   }
-  if (kind === 'warfront') return genWarfront(size, seed, opts.H);
+  if (kind === 'warfront') return +opts.curv > 0 ? genCurvedWarfront(opts.size == null ? 50 : opts.size, seed, opts) : genWarfront(size, seed, opts.H);
   if (kind !== 'fractal' && kind !== 'planet') return genUS(size, seed);
   const clampN = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : d);
   // Tunable fractal parameters (AI map builders pick these; all clamped, defaults reproduce the original maps).
@@ -249,6 +249,66 @@ function genWarfront(W, seed, Hopt) {
   return m;
 }
 
+// CURVED WARFRONT (MAP_GROWTH, shared/topo.js): the same split-map rules on a bent band, a cylinder that wraps east-west, or a
+// globe (icosahedral hex grid). Terrain, sectors, HQs and relays are all built for red and copied to the mirror tile (N-1-t:
+// the 180-degree rotation on grids, the antipode on the globe), so the two halves are exact mirrors and neither colour gets
+// better ground. The wall is the two centre columns (band), those plus the seam columns (cylinder: two fronts), or a
+// two-cell belt around the globe's equator between the red and blue poles. HQs sit deep in each half (the globe: at the poles).
+function genCurvedWarfront(size, seed, opts) {
+  const TP = require('./topo');
+  const desc = TP.describe({ curv: opts.curv, size, H: opts.H, f: opts.f, stage: opts.stage });
+  const T = TP.build(desc), F = T.front, N = T.N, mirror = (t) => N - 1 - t;
+  const rng = zetaRng(seed, 7);
+  const noise = zetaNoise(seed, 40), rough = zetaNoise(seed + 9973, 40);
+  const roughness = 0.6 + rng() * 0.9, scale = 3 + rng() * 4, forest = 0.05 + rng() * 0.2;
+  const k = T.shape === 'sphere' ? 0.5 : 1 / T.W; // noise coordinates: the 3D surface position, so a wrapped seam or the globe has no cut
+  const terrain = new Array(N);
+  for (let t = 0; t < N; t++) {
+    const m = mirror(t); if (m < t) { terrain[t] = terrain[m]; continue; }
+    if (!F.half[t]) { terrain[t] = 'p'; continue; } // open no-man's-land
+    const x = T.pos[3 * t] * k, y = T.pos[3 * t + 1] * k, z = T.pos[3 * t + 2] * k;
+    const h = (noise(x * scale + 3.1, y * scale) * 0.6 + noise(z * scale - 7.7, (x + y) * scale * 0.8) * 0.4) * roughness * 1.4;
+    const kk = rough(x * scale * 2 + z * scale, y * scale * 2);
+    terrain[t] = h > 0.42 ? 'm' : h > forest ? 'f' : kk < -0.45 ? 'd' : 'p';
+  }
+  // Sectors: 5-deep bands behind the wall, cut along the front into ~25-tile pieces; the wall is cut into 10-tile strips.
+  const B = 5, region = new Array(N), regionNames = [], idOf = new Map(), homeRegions = { red: [], blue: [] };
+  const bandN = new Map(); let wallN = 0;
+  for (let t = 0; t < N; t++) if (F.half[t] === 1) { const b = Math.floor((F.depth[t] - 1) / B); bandN.set(b, (bandN.get(b) || 0) + 1); } else if (!F.half[t]) wallN++;
+  const wallChunks = Math.max(1, Math.round(wallN / 10));
+  const redKey = (t) => { const b = Math.floor((F.depth[t] - 1) / B), ch = Math.max(1, Math.round(bandN.get(b) / 25)); return b + '_' + Math.min(ch - 1, Math.floor(F.lane[t] * ch)); };
+  for (let t = 0; t < N; t++) {
+    const hf = F.half[t], side = hf === 1 ? 'red' : hf === 2 ? 'blue' : 'wall';
+    const key = side === 'wall' ? 'w' + Math.min(wallChunks - 1, Math.floor(F.lane[t] * wallChunks)) : side + redKey(side === 'red' ? t : mirror(t));
+    if (!idOf.has(key)) {
+      idOf.set(key, regionNames.length);
+      regionNames.push(side === 'wall' ? "No-man's-land " + (+key.slice(1) + 1) : (side === 'red' ? 'Red' : 'Blue') + ' sector ' + key.slice(side.length));
+      if (side !== 'wall') homeRegions[side].push(idOf.get(key));
+    }
+    region[t] = idOf.get(key);
+  }
+  const hq = F.stageTile('red', T.shape === 'cylinder' ? 0.25 : 0.5, T.shape === 'band' ? Math.round(F.maxDepth * 0.8) : F.maxDepth);
+  const dcs = [{ name: 'Red HQ', t: hq, home: 'red', capital: true }, { name: 'Blue HQ', t: mirror(hq), home: 'blue', capital: true }];
+  const wallTile = (fr) => { let best = -1, bd = 9; for (let t = 0; t < N; t++) { if (F.half[t]) continue; let d = Math.abs(F.lane[t] - fr); if (F.laneWrap) d = Math.min(d, 1 - d); if (d < bd - 1e-12) { bd = d; best = t; } } return best; };
+  const relays = T.shape === 'band' ? [Math.round(T.H * 0.24) * T.W + (T.W / 2 - 1)]
+    : T.shape === 'cylinder' ? [Math.round(T.H * 0.24) * T.W + (T.W / 2 - 1), Math.round(T.H * 0.24) * T.W]
+      : [wallTile(0.25), wallTile(0)];
+  const NAMES = [['Relay North', 'Relay South'], ['Seam North', 'Seam South']], GLOBE = [['Relay Dawn', 'Relay Dusk'], ['Relay Noon', 'Relay Midnight']];
+  relays.forEach((t, i) => { const nm = (T.shape === 'sphere' ? GLOBE : NAMES)[i]; dcs.push({ name: nm[0], t, home: null }, { name: nm[1], t: mirror(t), home: null }); });
+  for (const d of dcs) terrain[d.t] = 'u';
+  const wall = T.shape === 'sphere' ? { shape: 'sphere' } : { q0: T.W / 2 - 1, q1: T.W / 2, shape: T.shape, seam: T.shape === 'cylinder' };
+  const m = finish({ kind: 'warfront', W: T.W, H: T.H, seed, terrain, region, regionNames, dcs, homeRegions, wall });
+  m.topo = desc; Object.defineProperty(m, '_topo', { value: T, enumerable: false, configurable: true });
+  m.hexKm = 30;
+  // Economy grows with the battlefield, gently: unit cap, opening purse and income by (area / 2500)^0.25 (x1.33 at the 88-equivalent
+  // globe), and the territory income divisor grows so income tracks the cap rather than the (much larger) land area. The cap is what
+  // keeps a depth-2 search inside the live turn budget (docs-dev/GLOBE-MAP.md).
+  const capK = Math.pow(N / 2500, 0.25), areaK = N / 2500;
+  m.econ = { unitCap: Math.min(200, Math.round(150 * capK)), startCredits: Math.round(40 * capK), terrDiv: +(30 * areaK / capK).toFixed(2) };
+  m.params = { size: T.shape === 'sphere' ? Math.round(Math.sqrt(N)) : T.W, seed, roughness: +roughness.toFixed(2), scale: +scale.toFixed(2), curv: desc.curv, shape: T.shape, stage: desc.stage, cells: N };
+  return m;
+}
+
 function finish(m) {
   m.terrain = m.terrain.join('');
   m.landCount = [...m.terrain].filter((c) => c !== '.').length;
@@ -260,7 +320,8 @@ function prepareMap(m) {
   if (m._prep) return m;
   const N = m.W * m.H;
   const nb = new Array(N);
-  for (let t = 0; t < N; t++) nb[t] = m.terrain[t] === '.' ? [] : neighbors(m.W, m.H, t).filter((u) => m.terrain[u] !== '.');
+  const T = topoOf(m); // curved maps: the topology's adjacency (wrapping columns, globe cells with 5 or 6 neighbours)
+  for (let t = 0; t < N; t++) nb[t] = m.terrain[t] === '.' ? [] : (T ? T.nb[t] : neighbors(m.W, m.H, t)).filter((u) => m.terrain[u] !== '.');
   const regionTiles = m.regionNames.map(() => []);
   for (let t = 0; t < N; t++) if (m.region[t] >= 0) regionTiles[m.region[t]].push(t);
   const dcAt = new Map(m.dcs.map((d, i) => [d.t, i]));

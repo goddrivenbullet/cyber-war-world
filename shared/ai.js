@@ -4,7 +4,7 @@
 // the commander's fogged belief state against a modelled opponent; best evaluation wins.
 const R = require('./rules');
 const { prepareMap } = require('./gen');
-const { dist, within } = require('./hex');
+const { dist, within, topoOf } = require('./hex');
 const DZ = require('./designs');
 const P = require('./physics');
 const { zetaRng } = require('./zeta');
@@ -36,11 +36,11 @@ function centroidTile(map, units, fallback) {
   let best = units[0].t, bd = 1e9;
   // medoid; for big armies, candidates and the distance sum use an evenly spaced sample of 64 (O(n) instead of O(n^2))
   const k = Math.max(1, Math.ceil(units.length / 64)), sample = k === 1 ? units : units.filter((_, i) => i % k === 0);
-  for (const u of sample) { const d = sample.reduce((a, v) => a + dist(map.W, u.t, v.t), 0); if (d < bd) { bd = d; best = u.t; } }
+  for (const u of sample) { const d = sample.reduce((a, v) => a + dist(map, u.t, v.t), 0); if (d < bd) { bd = d; best = u.t; } }
   return best;
 }
 function threatAt(st, map, side, t, r = 4) {
-  let s = 0; for (const u of st.units) if (u.side !== side && R.spec(st, u).ground && dist(map.W, u.t, t) <= r) s += R.spec(st, u).atk * u.hp / R.spec(st, u).hp; return s;
+  let s = 0; for (const u of st.units) if (u.side !== side && R.spec(st, u).ground && dist(map, u.t, t) <= r) s += R.spec(st, u).atk * u.hp / R.spec(st, u).hp; return s;
 }
 
 // Rank datacenters this side does not own as ground / cyber targets.
@@ -51,7 +51,7 @@ function rankTargets(st, map, side) {
   const ground = [], cyber = [];
   map.dcs.forEach((d, i) => {
     const s = st.dcs[i]; if (s.owner === own) return;
-    const near = mine.length ? Math.min(...mine.map((u) => dist(map.W, u.t, d.t))) : dist(map.W, anchor, d.t);
+    const near = mine.length ? Math.min(...mine.map((u) => dist(map, u.t, d.t))) : dist(map, anchor, d.t);
     const enemyBonus = s.owner ? 1.4 : 1;
     ground.push({ i, v: (enemyBonus * 10) / (3 + near) - threatAt(st, map, side, d.t, 2) * 0.05 });
     const guard = R.groundAt(st, d.t); const fw = s.fw ?? 15;
@@ -70,7 +70,7 @@ function planOrders(st, map, side, doc, macro) {
   const enemies = st.units.filter((u) => u.side !== side && u.hp > 0);
   // Spatial index: enemies within r of a tile (same result set as a full filter; callers sort with full tie-breaks).
   const eAt = new Map(); for (const e of enemies) { const a = eAt.get(e.t); if (a) a.push(e); else eAt.set(e.t, [e]); }
-  const enemiesNear = (t, r) => { if ((2 * r + 3) * (2 * r + 1) > enemies.length * 4) return enemies.filter((x) => dist(map.W, x.t, t) <= r); const out = []; for (const v of within(map.W, map.H, t, r)) { const a = eAt.get(v); if (a) out.push(...a); } return out; };
+  const enemiesNear = (t, r) => { if ((2 * r + 3) * (2 * r + 1) > enemies.length * 4) return enemies.filter((x) => dist(map, x.t, t) <= r); const out = []; for (const v of within(map, t, r)) { const a = eAt.get(v); if (a) out.push(...a); } return out; };
   const ranks = macro.ranks || rankTargets(st, map, side);
   const focus = macro.focus ?? ranks.ground[0]?.i;
   const owned = myDcs(st, side);
@@ -80,12 +80,12 @@ function planOrders(st, map, side, doc, macro) {
   const ground = units.filter((u) => R.spec(st, u).ground && R.spec(st, u).kmPerDay > 0); // structures (forts, war factories) do not move
   for (const { i, th } of threatened) {
     let need = th; const dt = map.dcs[i].t;
-    const cand = ground.filter((u) => !claimed.has(u.id)).sort((a, b) => dist(map.W, a.t, dt) - dist(map.W, b.t, dt) || a.id - b.id);
+    const cand = ground.filter((u) => !claimed.has(u.id)).sort((a, b) => dist(map, a.t, dt) - dist(map, b.t, dt) || a.id - b.id);
     for (const u of cand) {
-      if (need <= 0 || dist(map.W, u.t, dt) > 6) break;
+      if (need <= 0 || dist(map, u.t, dt) > 6) break;
       claimed.add(u.id); need -= R.spec(st, u).atk * 1.2;
       const occ = R.groundAt(st, dt);
-      const adjEnemy = enemies.find((e) => R.spec(st, e).ground && dist(map.W, e.t, u.t) === 1 && e.hp < u.hp * 1.2);
+      const adjEnemy = enemies.find((e) => R.spec(st, e).ground && dist(map, e.t, u.t) === 1 && e.hp < u.hp * 1.2);
       orders.moves.push({ id: u.id, to: adjEnemy ? adjEnemy.t : occ && occ.id !== u.id ? u.t : dt });
     }
   }
@@ -101,10 +101,10 @@ function planOrders(st, map, side, doc, macro) {
     if (targets.length > 1 && k % 3 === 2) tgt = targets[1 + (k % (targets.length - 1))];
     k++;
     if (tgt == null) { // nothing left to take: hunt visible enemies, else sweep toward enemy-held land
-      const e = enemies.sort((a, b) => dist(map.W, a.t, u.t) - dist(map.W, b.t, u.t) || a.id - b.id)[0];
+      const e = enemies.sort((a, b) => dist(map, a.t, u.t) - dist(map, b.t, u.t) || a.id - b.id)[0];
       if (e) { orders.moves.push({ id: u.id, to: e.t }); continue; }
       let best = -1, bd = 1e9; const foeId = R.SIDE_ID[R.OTHER[side]];
-      for (let R0 = 4; best < 0; R0 *= 2) { const big = R0 > map.W + map.H; for (const t of big ? st.owner.keys() : within(map.W, map.H, u.t, R0)) if (st.owner[t] === foeId) { const d = dist(map.W, u.t, t); if (d < bd || (d === bd && t < best)) { bd = d; best = t; } } if (big) break; } // nearest enemy tile (lowest index on ties), searched in growing windows
+      for (let R0 = 4; best < 0; R0 *= 2) { const big = R0 > map.W + map.H; for (const t of big ? st.owner.keys() : within(map, u.t, R0)) if (st.owner[t] === foeId) { const d = dist(map, u.t, t); if (d < bd || (d === bd && t < best)) { bd = d; best = t; } } if (big) break; } // nearest enemy tile (lowest index on ties), searched in growing windows
       if (best >= 0) orders.moves.push({ id: u.id, to: best });
       continue;
     }
@@ -118,23 +118,23 @@ function planOrders(st, map, side, doc, macro) {
     const move = S.orbital ? 0 : Math.floor((S.kmPerDay * R.turnDaysOf(map)) / hk);
     const range = S.air ? 1 + Math.floor(S.weaponKm / hk) : S.orbital ? Math.floor(Math.min(S.sensorKm, 2500) / hk) : Math.floor(S.weaponKm / hk);
     if (S.ground) { // ground artillery: add a strike to its existing order when something is in range
-      if (range >= 1 && S.atk > 0) { const e = enemiesNear(u.t, range).sort((a, b) => a.hp - b.hp || a.id - b.id)[0]; const mv = orders.moves.find((m) => m.id === u.id); if (e && mv && dist(map.W, u.t, e.t) > 1) { mv.strike = e.t; mv.to = u.t; }
+      if (range >= 1 && S.atk > 0) { const e = enemiesNear(u.t, range).sort((a, b) => a.hp - b.hp || a.id - b.id)[0]; const mv = orders.moves.find((m) => m.id === u.id); if (e && mv && dist(map, u.t, e.t) > 1) { mv.strike = e.t; mv.to = u.t; }
         else if (!e && mv && st.fortify && range >= 2) { const f = FA.strikeTarget(st, map, side, u.t, range); if (f) { mv.strike = f.t; mv.to = u.t; } } } // shell enemy structures in range
       continue;
     }
     if (S.naval) {
-      const e = enemiesNear(u.t, range + move).sort((a, b) => dist(map.W, a.t, u.t) - dist(map.W, b.t, u.t) || a.id - b.id)[0];
+      const e = enemiesNear(u.t, range + move).sort((a, b) => dist(map, a.t, u.t) - dist(map, b.t, u.t) || a.id - b.id)[0];
       const tgtT = e ? e.t : focus != null ? map.dcs[focus].t : null; if (tgtT == null) continue;
-      let best = u.t, bd = 1e9; for (const t of within(map.W, map.H, u.t, move)) if (map.terrain[t] === '.') { const d = Math.abs(dist(map.W, t, tgtT) - Math.max(1, range)); if (d < bd) { bd = d; best = t; } }
+      let best = u.t, bd = 1e9; for (const t of within(map, u.t, move)) if (map.terrain[t] === '.') { const d = Math.abs(dist(map, t, tgtT) - Math.max(1, range)); if (d < bd) { bd = d; best = t; } }
       orders.moves.push({ id: u.id, to: best, ...(e ? { strike: e.t } : {}) });
       continue;
     }
     const e = enemiesNear(u.t, range + move).filter((x) => !R.spec(st, x).cyber).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];
     if (e) {
-      const d = dist(map.W, u.t, e.t);
+      const d = dist(map, u.t, e.t);
       orders.moves.push({ id: u.id, to: S.orbital || d <= range ? u.t : stepToward(map, u.t, e.t, d - range), strike: e.t });
     } else if (st.fortify && S.air && S.atk > 0 && FA.strikeTarget(st, map, side, u.t, range + move)) { // SAM suppression / strikes on structures
-      const f = FA.strikeTarget(st, map, side, u.t, range + move), d = dist(map.W, u.t, f.t);
+      const f = FA.strikeTarget(st, map, side, u.t, range + move), d = dist(map, u.t, f.t);
       orders.moves.push({ id: u.id, to: d <= range ? u.t : stepToward(map, u.t, f.t, d - range), strike: f.t });
     } else if (focus != null && !S.orbital) orders.moves.push({ id: u.id, to: stepToward(map, u.t, map.dcs[focus].t, move) });
   }
@@ -142,8 +142,8 @@ function planOrders(st, map, side, doc, macro) {
   // Missiles: hit the biggest enemy force near our DCs, else the focus objective.
   if (me.missiles > 0) {
     const scored = enemies.filter((e) => R.spec(st, e).ground).map((e) => {
-      const nearOwn = owned.length ? Math.min(...owned.map((i) => dist(map.W, map.dcs[i].t, e.t))) : 99;
-      return { e, v: R.spec(st, e).atk * (e.hp <= 7 ? 2 : 1) + (nearOwn <= 2 ? 6 : 0) + (focus != null && dist(map.W, e.t, map.dcs[focus].t) <= 1 ? 4 : 0) };
+      const nearOwn = owned.length ? Math.min(...owned.map((i) => dist(map, map.dcs[i].t, e.t))) : 99;
+      return { e, v: R.spec(st, e).atk * (e.hp <= 7 ? 2 : 1) + (nearOwn <= 2 ? 6 : 0) + (focus != null && dist(map, e.t, map.dcs[focus].t) <= 1 ? 4 : 0) };
     }).sort((a, b) => b.v - a.v || a.e.id - b.e.id);
     if (scored.length && scored[0].v >= 7) orders.strikes.push({ t: scored[0].e.t });
     else if (D.name === 'cyber' && macro.hack != null && me.missiles > 1 && st.dcs[macro.hack].owner) orders.strikes.push({ t: map.dcs[macro.hack].t });
@@ -158,7 +158,7 @@ function planOrders(st, map, side, doc, macro) {
   if (macro.cyber === 'disrupt') orders.cyber.push({ op: 'disrupt', bots: off });
   else if (macro.hack != null) orders.cyber.push({ op: 'hack', dc: macro.hack, bots: off });
   // Spend: upgrades on the frontline, then units per doctrine mix.
-  const front = owned.slice().sort((a, b) => (focus == null ? 0 : dist(map.W, map.dcs[a].t, map.dcs[focus].t) - dist(map.W, map.dcs[b].t, map.dcs[focus].t)) || a - b);
+  const front = owned.slice().sort((a, b) => (focus == null ? 0 : dist(map, map.dcs[a].t, map.dcs[focus].t) - dist(map, map.dcs[b].t, map.dcs[focus].t)) || a - b);
   let credits = me.credits;
   if (front.length && D.upgrades > 0) {
     const hot = owned.slice().sort((a, b) => st.dcs[a].fw / st.dcs[a].fwMax - st.dcs[b].fw / st.dcs[b].fwMax || a - b)[0];
@@ -176,7 +176,7 @@ function planOrders(st, map, side, doc, macro) {
     wfProduce(st, map, side, macro.strat, credits, orders);
     return orders;
   }
-  if (st.fortify && map.wall) credits = FA.planForts(st, map, side, credits, orders, { mode: macro.forceFort || macro.fort, defense: macro.defense }); // look-ahead sims (no war plan): same planner, default temperament
+  if (st.fortify && (map.wall || map.kind === 'grid')) credits = FA.planForts(st, map, side, credits, orders, { mode: macro.forceFort || macro.fort, defense: macro.defense }); // historical scenario maps (no wall) and look-ahead sims (no war plan): same planner, default temperament
   // Production: best design in our library for each role of the doctrine mix (value per credit from physics).
   const lib = (st.lib && st.lib[side]) || {};
   const bestFor = (role) => { let b = null, bv = -1; for (const d of Object.values(lib)) { if (!d.s || d.s.role !== role) continue; const v = DZ.value(d.s, hk); if (v > bv || (v === bv && b && d.id < b.id)) { bv = v; b = d; } } return b; };
@@ -229,8 +229,8 @@ const SEED_DESIGNS = {
 function stepToward(map, from, to, steps) {
   let t = from;
   for (let s = 0; s < steps && t !== to; s++) {
-    let best = t, bd = dist(map.W, t, to);
-    for (const v of map._prep.nb[t]) { const d = dist(map.W, v, to); if (d < bd) { bd = d; best = v; } }
+    let best = t, bd = dist(map, t, to);
+    for (const v of map._prep.nb[t]) { const d = dist(map, v, to); if (d < bd) { bd = d; best = v; } }
     if (best === t) break; t = best;
   }
   return t;
@@ -437,14 +437,15 @@ function pickStrategy(seed, side) {
     dcPlace: b.dcPlace, facPlace: b.facPlace, posture: b.posture, origin: 'preset' };
 }
 // Depth from the wall (1 = touching it) of a tile on our half.
-function depthOf(map, side, t) { const q = t % map.W; return side === 'red' ? map.wall.q0 - q : q - map.wall.q1; }
+function depthOf(map, side, t) { if (map.topo) return topoOf(map).front.depth[t]; const q = t % map.W; return side === 'red' ? map.wall.q0 - q : q - map.wall.q1; }
 // Choose up to n build sites on our half for a placement style, keeping minSep from `taken` tiles.
 function wfSites(st, map, side, style, n, minSep, taken, rng) {
-  const own = R.SIDE_ID[side], out = [], half = map.W / 2 - 1;
+  const F = map.topo ? topoOf(map).front : null; // curved maps: depth and map borders come from the topology
+  const own = R.SIDE_ID[side], out = [], half = F ? F.maxDepth : map.W / 2 - 1;
   const cands = [];
   for (let t = 0; t < map.W * map.H; t++) {
     if (st.owner[t] !== own || R.halfOf(map, t) !== side || map._prep.dcAt.has(t) || R.groundAt(st, t)) continue;
-    const r = (t / map.W) | 0; if (r < 2 || r > map.H - 3) continue;
+    if (F ? F.edge[t] : (((t / map.W) | 0) < 2 || ((t / map.W) | 0) > map.H - 3)) continue;
     const dw = depthOf(map, side, t); if (dw < 3 || dw > half - 1) continue;
     cands.push(t);
   }
@@ -452,7 +453,7 @@ function wfSites(st, map, side, style, n, minSep, taken, rng) {
   for (let k = 0; k < n; k++) {
     let best = -1, bv = -1e9;
     for (const t of cands) {
-      let near = 1e9; for (const x of all) { const d = dist(map.W, t, x); if (d < near) near = d; }
+      let near = 1e9; for (const x of all) { const d = dist(map, t, x); if (d < near) near = d; }
       if (near < minSep) continue;
       const dw = depthOf(map, side, t);
       const base = style === 'rear' ? half - dw : style === 'forward' ? 3 * (half - Math.abs(dw - 5)) : 0;
@@ -489,7 +490,8 @@ function wfPlaceSites(st, map, side, strat, credits, orders, rng, buildPhase) {
 function wfProduce(st, map, side, strat, credits, orders) {
   const lib = st.lib[side] || {};
   const units = st.units.filter((u) => u.side === side && u.hp > 0);
-  let n = units.length + (st.fortify ? R.FX.capLoad(st, side) : 0); if (n >= R.WF.unitCap) return credits; // structures take half a unit slot
+  const cap = R.wfOf(map).unitCap;
+  let n = units.length + (st.fortify ? R.FX.capLoad(st, side) : 0); if (n >= cap) return credits; // structures take half a unit slot
   const mix = Object.entries(strat.mix).filter(([id, w]) => w > 0 && lib[id] && lib[id].s && !lib[id].s.factory);
   if (!mix.length) return credits;
   const totalW = mix.reduce((a, [, w]) => a + w, 0);
@@ -497,7 +499,7 @@ function wfProduce(st, map, side, strat, credits, orders) {
   const producers = myDcs(st, side).filter((i) => !(st.dcs[i].blackout > 0)).map((i) => ({ dc: i }))
     .concat(units.filter((u) => R.spec(st, u).factory).map((u) => ({ factory: u.id })));
   for (const p of producers) {
-    if (n >= R.WF.unitCap) break;
+    if (n >= cap) break;
     let tot = 1; for (const [id] of mix) tot += count[id] || 0;
     const c = mix.filter(([id]) => { const s = lib[id].s; if (s.cost > credits) return false; if (p.factory != null && (s.cyber || s.naval)) return false; if ((s.cyber || s.orbital) && (count[id] || 0) >= (s.cyber ? 4 : 3)) return false; return true; })
       .sort((a, b) => ((count[a[0]] || 0) / tot - a[1] / totalW) - ((count[b[0]] || 0) / tot - b[1] / totalW) || (a[0] < b[0] ? -1 : 1))[0];
@@ -528,13 +530,22 @@ function planBuildPhase(st, map, side, strat, defense, fortMode) {
     const S = R.spec(st, u); if (!S.ground || S.kmPerDay <= 0) continue;
     const reach = Math.floor(S.weaponKm / hk);
     const depth = strat.posture === 'defensive' ? 6 + Math.min(6, reach) : 2 + Math.min(6, reach) + (S.ad > 0 ? 2 : 0);
+    let want;
+    if (map.topo) { // curved maps: the same posture rules, in lanes along the front (red's frame; blue gets the mirror tile)
+      const F = topoOf(map).front, LN = F.laneN; let lr;
+      if (strat.posture === 'flank') lr = k % 2 ? 3 + ((k * 7) % Math.floor(LN * 0.25)) : LN - 4 - ((k * 7) % Math.floor(LN * 0.25));
+      else if (strat.posture === 'defensive' && owned.length) { const d = map.dcs[owned[k % owned.length]].t; lr = F.lane[side === 'blue' ? map.W * map.H - 1 - d : d] * LN + ((k * 5) % 7) - 3; }
+      else lr = 3 + ((k * 37) % (LN - 6));
+      want = F.stageTile(side, lr / LN, depth); if (want < 0) continue;
+    } else {
     let r;
     if (strat.posture === 'flank') r = k % 2 ? 3 + ((k * 7) % Math.floor(map.H * 0.25)) : map.H - 4 - ((k * 7) % Math.floor(map.H * 0.25));
     else if (strat.posture === 'defensive' && owned.length) { const d = map.dcs[owned[k % owned.length]].t; r = Math.max(2, Math.min(map.H - 3, mirrorRow((d / map.W) | 0) + ((k * 5) % 7) - 3)); }
     else r = 3 + ((k * 37) % (map.H - 6));
     r = mirrorRow(r);
     const q = side === 'red' ? map.wall.q0 - depth : map.wall.q1 + depth;
-    const want = r * map.W + Math.max(0, Math.min(map.W - 1, q));
+    want = r * map.W + Math.max(0, Math.min(map.W - 1, q));
+    }
     // Beta-tester fix: staging slots used to collide (many units sent to one tile, or into a friendly
     // line), leaving hundreds of units "stuck" behind the wall. Take the nearest free slot instead.
     const to = stagingSlot(st, map, side, want, u, claimed);
@@ -558,9 +569,9 @@ function stagingSlot(st, map, side, want, u, claimed) {
   const taken = new Map(); for (const x of st.units) if (x.hp > 0 && x !== u && R.spec(st, x).ground) taken.set(x.t, x);
   for (let r = 0; r <= 4; r++) {
     let best = -1, bd = 1e9;
-    for (const t of within(map.W, map.H, want, r)) {
-      if (dist(map.W, want, t) !== r || map.terrain[t] === '.' || R.halfOf(map, t) !== side || taken.has(t) || claimed.has(t)) continue;
-      const d = dist(map.W, u.t, t); if (d < bd || (d === bd && (side === 'red' ? t < best : t > best))) { bd = d; best = t; } // mirrored tie-break
+    for (const t of within(map, want, r)) {
+      if (dist(map, want, t) !== r || map.terrain[t] === '.' || R.halfOf(map, t) !== side || taken.has(t) || claimed.has(t)) continue;
+      const d = dist(map, u.t, t); if (d < bd || (d === bd && (side === 'red' ? t < best : t > best))) { bd = d; best = t; } // mirrored tie-break
     }
     if (best >= 0) return best;
   }

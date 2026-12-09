@@ -1,0 +1,6 @@
+{"kind":"scenario","id":"agincourt","fortify":true,"built":13,"winner":"red","reason":"objectives captured","turns":18,"violations":0,"ms":908}
+{"kind":"scenario","id":"austerlitz","fortify":true,"built":10,"winner":"red","reason":"objectives captured","turns":23,"violations":0,"ms":923}
+{"kind":"scenario","id":"gettysburg","fortify":true,"built":26,"winner":"red","reason":"objectives captured","turns":60,"violations":0,"ms":3679}
+{"kind":"scenario","id":"normandy","fortify":true,"built":17,"winner":"red","reason":"objectives captured","turns":39,"violations":0,"ms":3151}
+{"kind":"scenario","id":"stalingrad","fortify":true,"built":17,"winner":"red","reason":"objectives captured","turns":30,"violations":0,"ms":1432}
+{"kind":"scenario","id":"thermopylae","fortify":true,"built":19,"winner":"blue","reason":"elimination","turns":64,"violations":0,"ms":2238}

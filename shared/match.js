@@ -23,7 +23,7 @@ function replayOf(res, extra = {}) {
   const m = res.map;
   return { format: 'cyber-war-replay/1', meta: { seed: m.seed, kind: m.kind, size: m.W, red: res.cfg.red.doctrine, blue: res.cfg.blue.doctrine,
     winner: res.winner, reason: res.reason, turns: res.turns, created: new Date().toISOString(), ...extra },
-    map: { kind: m.kind, params: m.params || null, W: m.W, H: m.H, seed: m.seed, terrain: m.terrain, region: m.region, regionNames: m.regionNames, dcs: m.dcs, landCount: m.landCount, homeRegions: m.homeRegions, wheel: m.wheel || null, wall: m.wall || null, hexKm: m.hexKm || null },
+    map: { kind: m.kind, params: m.params || null, W: m.W, H: m.H, seed: m.seed, terrain: m.terrain, region: m.region, regionNames: m.regionNames, dcs: m.dcs, landCount: m.landCount, homeRegions: m.homeRegions, wheel: m.wheel || null, wall: m.wall || null, hexKm: m.hexKm || null, ...(m.topo ? { topo: m.topo, econ: m.econ || null } : {}) },
     frames: res.frames };
 }
 module.exports = { runMatch, replayOf };

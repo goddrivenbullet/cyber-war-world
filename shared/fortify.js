@@ -57,7 +57,8 @@ function canPlace(st, map, s, k, t, R) {
   if (count(st, s, k) >= K.max) return 'at most ' + K.max + ' ' + K.name.toLowerCase() + 's';
   if (count(st, s) >= LIMITS.total) return 'at most ' + LIMITS.total + ' structures';
   if (st.sides[s].credits < K.cost) return 'not enough credits';
-  if (map.wall && R.unitCap) { let n = 0; for (const u of st.units) if (u.side === s && u.hp > 0) n++; if (n + capLoad(st, s) + LIMITS.slot > R.unitCap) return 'unit cap reached (structures take half a slot)'; }
+  const cap = R.capOf ? R.capOf(map) : R.unitCap; // curved maps scale the cap (map.econ, shared/gen.js)
+  if (map.wall && cap) { let n = 0; for (const u of st.units) if (u.side === s && u.hp > 0) n++; if (n + capLoad(st, s) + LIMITS.slot > cap) return 'unit cap reached (structures take half a slot)'; }
   return null;
 }
 function place(st, map, s, b, R, used) {
@@ -125,12 +126,12 @@ function cover(st, u) { const m = live(st); if (!m) return 1; const f = m.get(u.
 // SAM sites of side s whose umbrella covers tile t and that still have shots this turn (shots: Map fort.id -> used).
 function samsCovering(st, map, s, t, shots) {
   const out = [];
-  for (const f of st.forts) if (f.side === s && f.k === 'sam' && ready(f) && (shots.get(f.id) || 0) < KINDS.sam.shots && dist(map.W, f.t, t) <= KINDS.sam.samRange) out.push(f);
-  return out.sort((a, b) => dist(map.W, a.t, t) - dist(map.W, b.t, t) || a.id - b.id);
+  for (const f of st.forts) if (f.side === s && f.k === 'sam' && ready(f) && (shots.get(f.id) || 0) < KINDS.sam.shots && dist(map, f.t, t) <= KINDS.sam.samRange) out.push(f);
+  return out.sort((a, b) => dist(map, a.t, t) - dist(map, b.t, t) || a.id - b.id);
 }
 function pk(st, map, sam) {
   let p = KINDS.sam.pk;
-  for (const f of st.forts) if (f.side === sam.side && f.k === 'radar' && ready(f) && dist(map.W, f.t, sam.t) <= LIMITS.radarCue) { p += KINDS.radar.samBonus; break; }
+  for (const f of st.forts) if (f.side === sam.side && f.k === 'radar' && ready(f) && dist(map, f.t, sam.t) <= LIMITS.radarCue) { p += KINDS.radar.samBonus; break; }
   return Math.min(0.85, p);
 }
 // One interception attempt by side s's air defence at tile t. Returns the SAM that hit, or null.
@@ -151,12 +152,12 @@ function defensiveFire(st, map, rng, R, shots, occ) {
     if (!ready(f)) continue; const K = KINDS[f.k];
     if (K.atk) {
       let tgt = null;
-      for (const u of st.units) if (u.side !== f.side && u.hp > 0 && R.spec(st, u).ground && dist(map.W, f.t, u.t) <= K.range && (!tgt || u.hp < tgt.hp || (u.hp === tgt.hp && u.id < tgt.id))) tgt = u;
+      for (const u of st.units) if (u.side !== f.side && u.hp > 0 && R.spec(st, u).ground && dist(map, f.t, u.t) <= K.range && (!tgt || u.hp < tgt.hp || (u.hp === tgt.hp && u.id < tgt.id))) tgt = u;
       if (tgt) { const D = R.spec(st, tgt); tgt.hp -= K.atk * R.penFactor({ pen: K.pen }, D) * (0.85 + rng() * 0.3) / cover(st, tgt); st.events.push({ k: 'fortfire', side: f.side, from: f.t, t: tgt.t, kind: f.k }); kill(tgt, f.side); }
     } else if (f.k === 'sam') {
       while ((shots.get(f.id) || 0) < 1) { // leftover fire: one shot at aircraft that did not attack under the umbrella
         let tgt = null;
-        for (const u of st.units) { if (u.side === f.side || u.hp <= 0) continue; const S = R.spec(st, u); if (!S.air || dist(map.W, f.t, u.t) > K.samRange) continue; if (!tgt || u.hp < tgt.hp || (u.hp === tgt.hp && u.id < tgt.id)) tgt = u; }
+        for (const u of st.units) { if (u.side === f.side || u.hp <= 0) continue; const S = R.spec(st, u); if (!S.air || dist(map, f.t, u.t) > K.samRange) continue; if (!tgt || u.hp < tgt.hp || (u.hp === tgt.hp && u.id < tgt.id)) tgt = u; }
         if (!tgt) break;
         shots.set(f.id, (shots.get(f.id) || 0) + 1);
         const ok = rng() < pk(st, map, f); st.events.push({ k: 'intercept', side: f.side, from: f.t, t: tgt.t, ok: ok ? 1 : 0, what: 'air' });

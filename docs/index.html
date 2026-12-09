@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bearded Skulls Conquest · Cyber War</title>
-<link rel="icon" type="image/svg+xml" href="skull.svg?v=9">
-<link rel="apple-touch-icon" href="logo.jpg?v=9">
-<link rel="stylesheet" href="style.css?v=9">
-<link rel="stylesheet" href="theme.css?v=9">
+<link rel="icon" type="image/svg+xml" href="skull.svg?v=11">
+<link rel="apple-touch-icon" href="logo.jpg?v=11">
+<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="theme.css?v=11">
 </head>
 <body>
 <header>
-  <img src="skull.svg?v=9" alt="Bearded Skulls" class="logo" width="35" height="44">
+  <img src="skull.svg?v=11" alt="Bearded Skulls" class="logo" width="35" height="44">
   <div class="title"><b>BEARDED SKULLS CONQUEST</b><span id="subtitle">CYBER WAR · AI vs AI</span></div>
   <div class="series" id="series" title="All-time series: every finished match on record">
     <div class="series-col red"><span class="series-name" id="seriesRedName">RED <small>cyber</small></span><b id="seriesRed">&ndash;</b><span class="series-sub">wins</span></div>
@@ -26,6 +26,8 @@
 <main>
   <section class="board" id="board">
     <canvas id="cv"></canvas>
+    <canvas id="gl" class="hidden"></canvas>
+    <div id="stage" class="stagebadge hidden" title="Map growth: every match is played on a bigger, more curved battlefield (band, cylinder, globe)"></div>
     <div id="banner" class="banner hidden"><span id="bannerT"></span><small id="bannerS"></small></div>
     <div class="zoomctl"><button id="zin" title="Zoom in (+)">+</button><button id="zout" title="Zoom out (-)">−</button><button id="zreset" title="Reset view (0)">⟲</button></div>
     <button id="live" class="live hidden"></button>
@@ -42,13 +44,14 @@
     <div id="show" class="showbox hidden" title="King of the hill: Windows vs macOS, the winner plays Desktop, then it loops"></div>
     <div id="compute" class="compute hidden" title="What each machine is doing right now: CPU, GPU, search depth reached inside the per-turn time budget"></div>
     <h3>Action log <small class="dim">hover or tap an entry to highlight it</small></h3>
-    <div class="filters"><div id="fSide" class="chips"></div><div id="fTypes" class="chips"></div></div>
+    <div class="filters"><div id="fSide" class="chips"></div><div id="fTypes" class="chips"></div><div id="fTraps" class="chips"></div></div>
     <div class="logwrap"><ul id="log"></ul><button id="jump" class="jump hidden">▼ Latest</button></div>
     <div class="legend">
       <span><i class="g dc"></i>Datacenter (bar = firewall HP, pips = IDS)</span>
       <span><i class="g arc"></i>Cyber attack (glowing arc)</span>
       <span><i class="g shot"></i>Missile / drone strike</span>
       <span><i class="g front"></i>Front line</span>
+      <span><i class="g fort"></i>Structures: wall, tank trap, minefield, gunner nest, SAM, bunker, radar (dashed = under construction)</span>
     </div>
   </aside>
 </main>
@@ -59,12 +62,15 @@
   <select id="speed" title="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
   <span id="pos" class="dim"></span>
 </footer>
-<script src="config.js?v=9"></script>
-<script src="units.js?v=9"></script>
-<script src="render.js?v=9"></script>
-<script src="range.js?v=9"></script>
-<script src="interact.js?v=9"></script>
-<script src="app.js?v=9"></script>
-<script src="theme.js?v=9"></script>
+<script src="config.js?v=11"></script>
+<script src="units.js?v=11"></script>
+<script src="forts.js?v=11"></script>
+<script src="topo.js?v=11"></script>
+<script src="render.js?v=11"></script>
+<script src="range.js?v=11"></script>
+<script src="interact.js?v=11"></script>
+<script src="globe.js?v=11"></script>
+<script src="app.js?v=11"></script>
+<script src="theme.js?v=11"></script>
 </body>
 </html>
