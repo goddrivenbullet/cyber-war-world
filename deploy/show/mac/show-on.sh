@@ -10,6 +10,8 @@ LABEL=com.botforge.cwshow; PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
 TS_IP=${TS_IP:-100.113.171.80}; LAP_IP=${LAP_IP:-100.120.227.122}; DESK_IP=${DESK_IP:-100.84.223.32}
 WORKERS=${WORKERS:-9}; OM_LLM=${OVERMIND_LLM:-0}; TURN_MS=${TURN_DELAY_MS:-1800}
 TGZ=${1:-$OM/show-cw.tgz}
+# Commander token (optional): if $S/commander.token exists, the engine requires it for commander rights (see docs-dev/SHOW-COMMANDER-TOKEN.md). Never printed.
+TOKXML=""; if [ -s $S/commander.token ]; then TOKXML="<key>COMMANDER_TOKEN</key><string>$(tr -d '\r\n' < $S/commander.token)</string>"; fi
 mkdir -p $S/data $S/logs; rm -rf $S/cw; mkdir -p $S/cw; tar xzf "$TGZ" -C $S/cw
 [ -f $S/champion.json ] && [ "${FRESH_CHAMPION:-0}" != 1 ] || cp $OM/champion.json $S/champion.json
 cat > $PLIST <<EOF
@@ -21,10 +23,10 @@ cat > $PLIST <<EOF
   <key>WorkingDirectory</key><string>$S/cw</string>
   <key>EnvironmentVariables</key><dict>
     <key>HOST</key><string>$TS_IP</string><key>PORT</key><string>8080</string>
-    <key>ALLOW_IPS</key><string>$LAP_IP,$DESK_IP,$TS_IP</string><key>SPECTATOR_IPS</key><string>${SPEC_IPS:-}</string>
+    <key>ALLOW_IPS</key><string>$LAP_IP,$DESK_IP,$TS_IP</string><key>SPECTATOR_IPS</key><string>${SPEC_IPS:-}</string>$TOKXML
     <key>MAP_KIND</key><string>warfront</string><key>MAP_SIZE</key><string>50</string><key>SEED</key><string>5000</string>
     <key>BUILD_MS</key><string>30000</string><key>BUILD_DELAY_MS</key><string>700</string><key>TURN_DELAY_MS</key><string>$TURN_MS</string>
-    <key>BUDGET_PCT</key><string>0.8</string><key>SEARCH_WORKERS</key><string>$WORKERS</string>
+    <key>BUDGET_PCT</key><string>0.8</string><key>SEARCH_WORKERS</key><string>$WORKERS</string><key>SEARCH_MAX_WIDTH</key><string>${MAX_WIDTH:-8}</string><key>SEARCH_REPLIES</key><string>${REPLIES:-1}</string>
     <key>LOOP</key><string>1</string><key>LOOP_PAUSE_MS</key><string>20000</string><key>UNIT_CAP</key><string>150</string><key>TURN_CEILING</key><string>400</string>
     <key>USE_MEMORY</key><string>0</string><key>DATA_DIR</key><string>$S/data</string><key>MEMORY_DIR</key><string>$S/data/memory</string>
     <key>KOTH</key><string>Windows,macOS,Desktop</string><key>KOTH_LOCAL</key><string>macOS</string><key>KOTH_WINS</key><string>2</string><key>KOTH_MAX_GAMES</key><string>5</string><key>JOIN_TIMEOUT_MS</key><string>90000</string><key>OVERMIND_GENOME</key><string>$S/champion.json</string>

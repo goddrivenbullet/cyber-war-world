@@ -15,7 +15,7 @@ const { SimPool } = require('../shared/simpool');
 // SEARCH_WORKERS>0: parallel iterative-deepening look-ahead on that many worker threads, inside the per-turn budget the engine reports
 // (deadline = budget - time already used - SEARCH_SAFETY_MS). Without an engine budget it uses SEARCH_BUDGET_MS. Depth/width grow until time runs out.
 const WORKERS = +(process.env.SEARCH_WORKERS || 0), SAFETY = +(process.env.SEARCH_SAFETY_MS || 200), FIXED_BUDGET = +(process.env.SEARCH_BUDGET_MS || 1400);
-const MAXD = +(process.env.SEARCH_MAX_DEPTH || 0) || undefined, MAXW = +(process.env.SEARCH_MAX_WIDTH || 8); // widen first; deeper only on request (A/B: depth hurt)
+const MAXD = +(process.env.SEARCH_MAX_DEPTH || 0) || undefined, MAXW = +(process.env.SEARCH_MAX_WIDTH || 8), REPLIES = Math.max(1, +(process.env.SEARCH_REPLIES || 1)); // per-machine: how many opponent replies to average over with the spare time budget (1 = off) // widen first; deeper only on request (A/B: depth hurt)
 const pool = WORKERS > 0 ? new SimPool(WORKERS) : null;
 if (pool) console.log('search: ' + WORKERS + ' worker threads, safety ' + SAFETY + 'ms');
 let SIDE = process.env.SIDE || 'red';
@@ -23,8 +23,13 @@ const ENGINE = process.env.ENGINE_URL || 'http://engine:8080', AUTO = SIDE === '
 const DOCTRINE = process.env.DOCTRINE || 'balanced', DEPTH = +(process.env.LOOKAHEAD ?? 2), WIDTH = +(process.env.WIDTH ?? 3);
 const PLAN_FIRST = (process.env.PLAN_FIRST ?? '1') === '1', PLAN_WAIT = +(process.env.PLAN_WAIT_MS || 45000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const get = async (p) => (await fetch(ENGINE + p)).json();
-const post = async (p, b) => (await fetch(ENGINE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).json();
+// COMMANDER_TOKEN (local env only, never logged): sent to the engine so this commander keeps full rights when the engine requires it.
+const CMD_HDR = process.env.COMMANDER_TOKEN ? { 'x-cw-commander-token': process.env.COMMANDER_TOKEN } : {};
+// One id per commander process. The engine lets only the newest process per seat play; an older duplicate gets 409 "superseded" and exits.
+const CLIENT_ID = require('crypto').randomUUID();
+CMD_HDR['x-cw-client'] = CLIENT_ID;
+const get = async (p) => (await fetch(ENGINE + p, { headers: CMD_HDR })).json();
+const post = async (p, b) => { const r = await fetch(ENGINE + p, { method: 'POST', headers: { 'content-type': 'application/json', ...CMD_HDR }, body: JSON.stringify(b) }); const j = await r.json(); if (r.status === 409 && j && j.error === 'superseded') { console.log('superseded: a newer commander process owns this seat; exiting'); process.exit(3); } return j; };
 const advisor = new StrategyAdvisor(config(), (m) => console.log(`[${SIDE}] ${m}`));
 if (advisor.cfg.enabled) console.log(`[${SIDE}] LLM advisor on: ${advisor.cfg.backend} ${advisor.cfg.base} model=${advisor.cfg.model} every ${advisor.cfg.every} turns, timeout ${advisor.cfg.timeoutMs}ms`);
 else console.log(`[${SIDE}] LLM advisor off: deterministic heuristics`);
@@ -82,7 +87,7 @@ else console.log(`[${SIDE}] LLM advisor off: deterministic heuristics`);
         let d;
         if (pool) { // all cores: parallel look-ahead until the deadline (engine budget minus what this turn already used and a safety margin)
           const left = s.budgetMs > 0 ? s.budgetMs - (s.elapsedMs || 0) : FIXED_BUDGET;
-          d = await AI.decideAsync(s.view, map, { ...dcfg, search: { pool, deadline: tRecv + left - SAFETY, maxDepth: MAXD, maxWidth: MAXW, reserveMs: 120 } });
+          d = await AI.decideAsync(s.view, map, { ...dcfg, search: { pool, deadline: tRecv + left - SAFETY, maxDepth: MAXD, maxWidth: MAXW, replies: REPLIES, reserveMs: 120 } });
         } else d = AI.decide(s.view, map, dcfg);
         const hs = HW.snapshot();
         const telemetry = { cpu: hs.cpu, gpu: hs.gpu, ram: hs.ram, cores: hs.cores, ...(d.search || {}), ms: Date.now() - tRecv, workers: WORKERS || null, model: advisor.cfg.enabled ? advisor.cfg.model : null, llm: !advisor.cfg.enabled ? null : advisor.hint ? 'hint active' : advisor.inflight ? 'asking' : 'idle' };

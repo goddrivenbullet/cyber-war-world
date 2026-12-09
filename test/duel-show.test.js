@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { spawn } = require('child_process');
-const http = require('http');
+const http = require('http'), crypto = require('crypto');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { start: startFake } = require('../tools/fake-llm');
 
@@ -106,4 +106,75 @@ test('king of the hill: Windows vs macOS, the winner meets Desktop, then the one
     const k = JSON.parse(fs.readFileSync(path.join(tmp, 'koth.json'), 'utf8')); assert.ok(k.champion && k.history.length >= 3, JSON.stringify(k));
     void sat;
   } finally { eng.kill('SIGKILL'); for (const a of agents) a.kill('SIGKILL'); }
+});
+
+// Per-connection role: with COMMANDER_TOKEN set, a commander-allowlisted IP (shared by the desktop viewer and the Desktop commander) is read-only
+// unless the request carries the token; the viewer marks itself read-only with X-CW-Spectator: 1. Without COMMANDER_TOKEN nothing changes.
+test('commander token + spectator marker: same-IP viewer is read-only, token commander keeps full rights', { timeout: 60000 }, async () => {
+  const port = BASE + 5, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cww-tok-'));
+  const TOK = 'test-token-' + crypto.randomUUID();
+  const eng = spawn(process.execPath, ['engine/server.js'], { env: engineEnv(tmp, port, { MAX_MATCHES: '1', HOST: '127.0.0.1', ALLOW_IPS: '127.0.0.1', DUEL: '', COMMANDER_TOKEN: TOK }), stdio: ['ignore', 'pipe', 'pipe'] });
+  let elog = ''; eng.stdout.on('data', (d) => (elog += d)); eng.stderr.on('data', (d) => (elog += d));
+  const call = (p, method = 'GET', headers = {}) => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: p, method, headers, timeout: 3000 }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => resolve({ status: res.statusCode, b })); });
+    req.on('error', reject); req.on('timeout', () => req.destroy(new Error('timeout'))); req.end(method === 'POST' ? '{}' : undefined);
+  });
+  try {
+    await waitHealth(port);
+    const tok = { 'x-cw-commander-token': TOK };
+    // read-only paths work for everyone allowed
+    for (const h of [{}, tok, { 'x-cw-spectator': '1' }]) assert.strictEqual((await call('/api/health', 'GET', h)).status, 200);
+    // commander paths: no token / wrong token / spectator marker => 403
+    for (const h of [{}, { 'x-cw-commander-token': 'wrong' }, { 'x-cw-spectator': '1', ...tok }, { authorization: 'Bearer nope' }]) {
+      assert.strictEqual((await call('/api/state?side=red', 'GET', h)).status, 403, 'state without valid token');
+      assert.strictEqual((await call('/api/orders?side=red', 'POST', h)).status, 403, 'orders without valid token');
+      assert.strictEqual((await call('/api/seats', 'GET', h)).status, 403, 'seats without valid token');
+    }
+    // valid token (header or bearer) => commander rights (not 403)
+    for (const h of [tok, { authorization: 'Bearer ' + TOK }]) {
+      assert.notStrictEqual((await call('/api/state?side=red', 'GET', h)).status, 403);
+      assert.notStrictEqual((await call('/api/seats', 'GET', h)).status, 403);
+    }
+    assert.ok(!elog.includes(TOK), 'token never logged');
+  } finally { eng.kill('SIGKILL'); }
+});
+
+test('viewer proxy: with ENGINE_SPECTATOR=1 it marks forwarded requests read-only and strips commander credentials', { timeout: 30000 }, async () => {
+  const ep = BASE + 6, vp = BASE + 7, seen = [];
+  const fake = http.createServer((req, res) => { seen.push(req.headers); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); });
+  fake.on('upgrade', (req, sock) => { seen.push(req.headers); sock.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'); });
+  await new Promise((r) => fake.listen(ep, '127.0.0.1', r));
+  const viewer = spawn(process.execPath, ['viewer/server.js'], { env: { ...process.env, PORT: String(vp), ENGINE_URL: 'http://127.0.0.1:' + ep, SCORE_FROM_ENGINE: '1', ENGINE_SPECTATOR: '1' }, stdio: 'ignore' });
+  const get = (p, headers = {}) => new Promise((resolve, reject) => { const q = http.get({ host: '127.0.0.1', port: vp, path: p, headers }, (r) => { r.resume(); r.on('end', resolve); }); q.on('error', reject); });
+  try {
+    for (let i = 0; i < 50; i++) { try { await get('/api/score'); break; } catch (e) { await sleep(100); } }
+    await get('/matches/index.json'); await get('/matches/x.json');
+    await new Promise((resolve) => { const s = require('net').connect(vp, '127.0.0.1', () => s.write('GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nX-CW-Commander-Token: stolen\r\nAuthorization: Bearer stolen\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n')); s.on('data', () => { s.destroy(); resolve(); }); s.on('error', resolve); setTimeout(resolve, 2000); });
+    await sleep(200);
+    assert.ok(seen.length >= 4, 'engine saw the forwarded requests: ' + seen.length);
+    for (const h of seen) { assert.strictEqual(h['x-cw-spectator'], '1'); assert.strictEqual(h['x-cw-commander-token'], undefined); assert.strictEqual(h['authorization'], undefined); }
+  } finally { viewer.kill('SIGKILL'); fake.close(); }
+});
+
+test('duplicate commander: the newest process to register for a seat owns it; orders from an older duplicate are refused (409 superseded)', { timeout: 60000 }, async () => {
+  const port = BASE + 9, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cww-dup-'));
+  const eng = spawn(process.execPath, ['engine/server.js'], { env: engineEnv(tmp, port, { MAX_MATCHES: '1', HOST: '127.0.0.1', DUEL: '' }), stdio: 'ignore' });
+  const call = (p, method, headers, body) => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: p, method, headers: { 'content-type': 'application/json', ...headers } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch (e) {} resolve({ status: res.statusCode, j }); }); });
+    req.on('error', reject); req.end(body ? JSON.stringify(body) : undefined);
+  });
+  try {
+    await waitHealth(port);
+    const A = { 'x-cw-client': 'client-A' }, Bc = { 'x-cw-client': 'client-B' };
+    assert.strictEqual((await call('/api/register', 'POST', A, { side: 'red', doctrine: 'cyber' })).status, 200);
+    assert.strictEqual((await call('/api/register', 'POST', Bc, { side: 'red', doctrine: 'cyber' })).status, 200); // B is newer: takes the seat
+    const st = await call('/api/state?side=red', 'GET', {});
+    // find current turn via state
+    const s2 = await new Promise((resolve) => { http.get({ host: '127.0.0.1', port, path: '/api/state?side=red' }, (r) => { let b = ''; r.on('data', (c) => (b += c)); r.on('end', () => resolve(JSON.parse(b))); }); });
+    const ord = (h) => call('/api/orders?side=red', 'POST', h, { matchId: s2.matchId, turn: s2.turn, orders: {} });
+    const ra = await ord(A); assert.strictEqual(ra.status, 409); assert.strictEqual(ra.j.error, 'superseded');
+    const rb = await ord(Bc); assert.notStrictEqual(rb.j && rb.j.error, 'superseded');
+    // an older commander without a client id is refused too once a newer one owns the seat
+    const rn = await ord({}); assert.strictEqual(rn.j.error, 'superseded');
+  } finally { eng.kill('SIGKILL'); }
 });

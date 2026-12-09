@@ -16,9 +16,9 @@ class SimPool {
   }
   setMap(map, key) { if (key === this.mapKey) return; this.mapKey = key; for (const w of this.workers) w.postMessage({ t: 'map', map }); }
   beginTurn(state) { this.epoch++; for (const w of this.workers) w.postMessage({ t: 'state', epoch: this.epoch, ...state }); }
-  scoreAll(macros, depth, deadline) {
+  scoreAll(macros, depth, deadline, opp) { // opp (optional): the opponent reply plan every task is scored against
     return new Promise((resolve) => {
-      const job = { epoch: this.epoch, depth, macros, next: 0, done: 0, out: new Array(macros.length), resolve, timer: null, finished: false };
+      const job = { epoch: this.epoch, depth, macros, opp: opp || null, next: 0, done: 0, out: new Array(macros.length), resolve, timer: null, finished: false };
       const left = deadline - Date.now(); if (left <= 0) return resolve(null);
       job.timer = setTimeout(() => { if (!job.finished) { job.finished = true; if (this.job === job) this.job = null; resolve(null); } }, left);
       this.job = job; this._pump();
@@ -28,7 +28,7 @@ class SimPool {
     const j = this.job; if (!j || j.finished) return;
     for (let i = 0; i < this.size && j.next < j.macros.length; i++) {
       if (this.busy[i]) continue; const idx = j.next++; this.busy[i] = true;
-      this.workers[i].postMessage({ t: 'task', epoch: j.epoch, id: idx, macro: j.macros[idx], depth: j.depth });
+      this.workers[i].postMessage({ t: 'task', epoch: j.epoch, id: idx, macro: j.macros[idx], depth: j.depth, opp: j.opp });
     }
   }
   _reply(i, m) {

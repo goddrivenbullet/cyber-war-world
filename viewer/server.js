@@ -8,8 +8,12 @@ const E = new URL(ENGINE);
 // SCORE_FROM_ENGINE=1: take the scoreboard and the replay list from the engine itself (a remote engine, e.g. the Mac Mini show over the tailnet)
 // instead of this container's own replay folder. SHOW_TITLE replaces the header subtitle.
 const SCORE_FROM_ENGINE = process.env.SCORE_FROM_ENGINE === '1', SHOW_TITLE = process.env.SHOW_TITLE || null;
+// ENGINE_SPECTATOR=1: every request this viewer forwards to the engine is marked read-only (X-CW-Spectator: 1) and any commander credential a browser sent is stripped,
+// so the public viewer can never act as a commander even when its host IP is on the engine's commander allowlist. Default off (unchanged behaviour).
+const ENGINE_SPECTATOR = process.env.ENGINE_SPECTATOR === '1';
+const specHeaders = (h = {}) => { if (!ENGINE_SPECTATOR) return h; const o = { ...h }; for (const k of Object.keys(o)) if (/^(x-cw-commander-token|authorization)$/i.test(k)) delete o[k]; o['x-cw-spectator'] = '1'; return o; };
 let lastEngineScore = null;
-const fetchJson = async (url) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 4000); try { return await (await fetch(url, { signal: c.signal })).json(); } finally { clearTimeout(t); } };
+const fetchJson = async (url) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 4000); try { return await (await fetch(url, { signal: c.signal, headers: specHeaders() })).json(); } finally { clearTimeout(t); } };
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jsonl': 'application/x-ndjson', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.png': 'image/png' };
 function feeds() {
   const out = [];
@@ -86,13 +90,13 @@ http.createServer(async (req, res) => {
     }
     if (u.pathname === '/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(`window.CW_CONFIG={live:true,matchesIndex:'matches/index.json',engineWs:(location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/ws',title:`+JSON.stringify(SHOW_TITLE)+`};`); }
     if (u.pathname === '/matches/index.json') {
-      let list = [], titled = null; try { list = await (await fetch(ENGINE + '/api/replays')).json(); } catch (e) { /* engine down */ }
+      let list = [], titled = null; try { list = await (await fetch(ENGINE + '/api/replays', { headers: specHeaders() })).json(); } catch (e) { /* engine down */ }
       try { const ix = await fetchJson(ENGINE + '/api/index'); if (Array.isArray(ix)) titled = ix; } catch (e) { /* older engine: plain file names */ }
       const matches = titled ? titled.map((m) => ({ file: 'matches/' + m.file, title: m.title })) : list.filter((f) => f.endsWith('.json')).map((f) => ({ file: 'matches/' + f, title: f.replace(/^match-|\.json$/g, '') }));
       const rf = list.filter((f) => f.endsWith('.jsonl')).map((f) => ({ file: 'matches/' + f, title: 'Range feed · ' + f }));
       res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ matches, feeds: [...feeds(), ...rf] }));
     }
-    if (u.pathname.startsWith('/matches/')) { const r = await fetch(ENGINE + '/api/replays/' + encodeURIComponent(path.basename(u.pathname))); res.writeHead(r.status, { 'content-type': r.headers.get('content-type') }); return res.end(await r.text()); }
+    if (u.pathname.startsWith('/matches/')) { const r = await fetch(ENGINE + '/api/replays/' + encodeURIComponent(path.basename(u.pathname)), { headers: specHeaders() }); res.writeHead(r.status, { 'content-type': r.headers.get('content-type') }); return res.end(await r.text()); }
     if (u.pathname.startsWith('/feeds/')) {
       const rel = u.pathname.slice(7).split('/').map((s) => path.basename(s)).join('/'); const p = path.join(DATA, rel);
       if (!p.startsWith(DATA) || !p.endsWith('.jsonl') || !fs.existsSync(p)) { res.writeHead(404); return res.end(); }
@@ -104,7 +108,7 @@ http.createServer(async (req, res) => {
   } catch (e) { res.writeHead(502); res.end(String(e)); }
 }).on('upgrade', (req, sock, head) => { // proxy the engine's WebSocket so one port serves everything
   const up = net.connect(+E.port || 80, E.hostname, () => {
-    up.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n'); up.write(head);
+    up.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(specHeaders(req.headers)).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n'); up.write(head);
     up.pipe(sock); sock.pipe(up);
   });
   up.on('error', () => sock.destroy()); sock.on('error', () => up.destroy());

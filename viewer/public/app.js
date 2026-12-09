@@ -380,7 +380,7 @@
       const d = box.children[i]; d.className = 'crow ' + (r.side === 'red' ? 'red' : 'blue');
       d.children[0].textContent = String(r.name).slice(0, 12) + ' ' + (r.side === 'red' ? 'RED' : 'BLUE');
       const parts = ['CPU ' + pct(r.cpu), 'GPU ' + pct(r.gpu), 'RAM ' + pct(r.ram)];
-      if (r.depth) parts.push('search depth ' + r.depth + ' × width ' + (r.width || '–') + (r.workers ? ' on ' + r.workers + ' threads' : ''));
+      if (r.depth) parts.push('search depth ' + r.depth + ' × width ' + (r.width || '–') + (r.workers ? ' on ' + r.workers + ' threads' : '') + (r.replies > 1 ? ' × ' + r.replies + ' replies' : ''));
       if (r.ms != null) parts.push(r.ms + (r.budget ? '/' + r.budget : '') + ' ms');
       if (r.model) parts.push(String(r.model) + (r.llm ? ' ' + r.llm : ''));
       if (r.lateTurns) parts.push(r.lateTurns + ' late turn' + (r.lateTurns === 1 ? '' : 's'));
