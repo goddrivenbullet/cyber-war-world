@@ -32,7 +32,7 @@ try {
     try { Invoke-RestMethod http://127.0.0.1:11434/api/tags -TimeoutSec 2 | Out-Null; break }
     catch { if ($i -eq 0) { if ($OllamaTask) { Start-ScheduledTask -TaskName $OllamaTask -ErrorAction SilentlyContinue } else { Start-Process -FilePath $ollama -ArgumentList 'serve' -WindowStyle Hidden } }; Start-Sleep 3 }
   }
-  try { Invoke-RestMethod http://127.0.0.1:11434/api/generate -Method Post -ContentType 'application/json' -Body (@{ model = $Model; prompt = 'ok'; stream = $false; keep_alive = '24h'; options = @{ num_predict = 1 } } | ConvertTo-Json) -TimeoutSec 180 | Out-Null; Log "model $Model loaded (keep_alive 24h)" } catch { Log "model preload failed: $_" }
+  try { Invoke-RestMethod http://127.0.0.1:11434/api/generate -Method Post -ContentType 'application/json' -Body (@{ model = $Model; prompt = 'ok'; stream = $false; keep_alive = '5m'; options = @{ num_predict = 1 } } | ConvertTo-Json) -TimeoutSec 180 | Out-Null; Log "model $Model loaded (keep_alive 5m, default idle unload)" } catch { Log "model preload failed: $_" }
   while ($true) {
     if (Test-Path "$B\commander.token") { $env:COMMANDER_TOKEN = (Get-Content "$B\commander.token" -Raw).Trim() }   # local file only, never printed
     $env:ENGINE_URL = $Engine; $env:SIDE = 'auto'; $env:FIGHTER = $Fighter; $env:DOCTRINE = 'cyber'; $env:LOOKAHEAD = '2'; $env:WIDTH = '3'
