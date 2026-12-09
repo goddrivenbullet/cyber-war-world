@@ -4,3 +4,5 @@ clips-out/
 .env
 data/memory/
 *.tmp*
+data/beta/
+results/beta/batch-*.json

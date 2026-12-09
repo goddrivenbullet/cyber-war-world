@@ -29,12 +29,16 @@ const FALLBACK_ZEROS = Object.freeze([
 
 // Preferred source: data/zeta_zeros.json (1,000 zeros, 20 significant digits, provided by
 // the research team). Falls back to the 100 hardcoded zeros above if the file is missing.
+// Portable: an optional ZETA_ZEROS_FILE override goes through the host adapter (Node only); the bundled
+// data file is a static require, so Node and the React Native bundle read the same zeros.
+const HOST = require('./host');
 function loadZeros() {
-  const fs = require('fs'), path = require('path');
-  const candidates = [process.env.ZETA_ZEROS_FILE, path.join(__dirname, '..', 'data', 'zeta_zeros.json')].filter(Boolean);
-  for (const f of candidates) {
+  const candidates = [];
+  if (HOST.env.ZETA_ZEROS_FILE) candidates.push([HOST.env.ZETA_ZEROS_FILE, () => HOST.readJson(HOST.env.ZETA_ZEROS_FILE)]);
+  candidates.push(['data/zeta_zeros.json', () => require('../data/zeta_zeros.json')]);
+  for (const [f, get] of candidates) {
     try {
-      const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+      const j = get();
       const z = j.zeros.map((e) => Number(e.t));
       if (z.length >= 100 && z.every((x, i) => i === 0 || x > z[i - 1])) return { zeros: Object.freeze(z), source: f };
     } catch (e) { /* try next */ }

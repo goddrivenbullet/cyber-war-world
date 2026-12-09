@@ -427,23 +427,55 @@ function planBuildPhase(st, map, side, strat) {
   let credits = st.sides[side].credits;
   credits = wfPlaceSites(st, map, side, strat, credits, orders, rng, true);
   wfProduce(st, map, side, strat, credits, orders);
-  const hk = R.hexKmOf(map), owned = myDcs(st, side);
+  const hk = R.hexKmOf(map), owned = myDcs(st, side), claimed = new Set();
+  // Colour symmetry (beta mirror matches: red won ~60% before this): plan in red's frame and point-mirror
+  // rows for blue (the warfront map is point-symmetric, t <-> N-1-t), and key the spread on each side's own
+  // unit ordinal, not the global id (red's units are always created first, so ids differ between sides).
+  const own = st.units.filter((x) => x.side === side).sort((a, b) => a.id - b.id), ordOf = new Map(own.map((x, i) => [x.id, i + 1]));
+  const mirrorRow = (r) => (side === 'blue' ? map.H - 1 - r : r);
   for (const u of st.units) {
     if (u.side !== side || u.hp <= 0) continue;
+    const k = ordOf.get(u.id);
     const S = R.spec(st, u); if (!S.ground || S.kmPerDay <= 0) continue;
     const reach = Math.floor(S.weaponKm / hk);
     const depth = strat.posture === 'defensive' ? 6 + Math.min(6, reach) : 2 + Math.min(6, reach) + (S.ad > 0 ? 2 : 0);
     let r;
-    if (strat.posture === 'flank') r = u.id % 2 ? 3 + ((u.id * 7) % Math.floor(map.H * 0.25)) : map.H - 4 - ((u.id * 7) % Math.floor(map.H * 0.25));
-    else if (strat.posture === 'defensive' && owned.length) { const d = map.dcs[owned[u.id % owned.length]].t; r = Math.max(2, Math.min(map.H - 3, ((d / map.W) | 0) + ((u.id * 5) % 7) - 3)); }
-    else r = 3 + ((u.id * 37) % (map.H - 6));
+    if (strat.posture === 'flank') r = k % 2 ? 3 + ((k * 7) % Math.floor(map.H * 0.25)) : map.H - 4 - ((k * 7) % Math.floor(map.H * 0.25));
+    else if (strat.posture === 'defensive' && owned.length) { const d = map.dcs[owned[k % owned.length]].t; r = Math.max(2, Math.min(map.H - 3, mirrorRow((d / map.W) | 0) + ((k * 5) % 7) - 3)); }
+    else r = 3 + ((k * 37) % (map.H - 6));
+    r = mirrorRow(r);
     const q = side === 'red' ? map.wall.q0 - depth : map.wall.q1 + depth;
-    const to = r * map.W + Math.max(0, Math.min(map.W - 1, q));
-    if (to !== u.t && R.halfOf(map, to) === side) orders.moves.push({ id: u.id, to });
+    const want = r * map.W + Math.max(0, Math.min(map.W - 1, q));
+    // Beta-tester fix: staging slots used to collide (many units sent to one tile, or into a friendly
+    // line), leaving hundreds of units "stuck" behind the wall. Take the nearest free slot instead.
+    const to = stagingSlot(st, map, side, want, u, claimed);
+    if (to < 0) continue;
+    claimed.add(to);
+    if (to !== u.t) orders.moves.push({ id: u.id, to });
   }
+  // Beta-tester fix: friendly units block each other, so a crowd around a producer gridlocked when the
+  // innermost units moved first. Move the units with the most free neighbours (the outer layer) first.
+  { const occ = new Set(); for (const x of st.units) if (x.hp > 0 && R.spec(st, x).ground) occ.add(x.t);
+    const byId = new Map(st.units.filter((x) => x.side === side).map((x) => [x.id, x]));
+    const free = (id) => { const x = byId.get(id); return x ? map._prep.nb[x.t].filter((t) => !occ.has(t)).length : 0; };
+    orders.moves.sort((p, q) => free(q.id) - free(p.id) || p.id - q.id); }
   const bots = st.sides[side].bots ?? R.botCapacity(st, side);
   if (owned.length) { let left = bots; owned.forEach((i, k) => { const b = Math.max(0, Math.floor(left / (owned.length - k))); if (b > 0) { orders.cyber.push({ op: 'harden', dc: i, bots: b }); left -= b; } }); }
   return orders;
+}
+
+// Nearest land tile to `want` on our half (radius <= 4) that no other ground unit holds or has claimed this turn.
+function stagingSlot(st, map, side, want, u, claimed) {
+  const taken = new Map(); for (const x of st.units) if (x.hp > 0 && x !== u && R.spec(st, x).ground) taken.set(x.t, x);
+  for (let r = 0; r <= 4; r++) {
+    let best = -1, bd = 1e9;
+    for (const t of within(map.W, map.H, want, r)) {
+      if (dist(map.W, want, t) !== r || map.terrain[t] === '.' || R.halfOf(map, t) !== side || taken.has(t) || claimed.has(t)) continue;
+      const d = dist(map.W, u.t, t); if (d < bd || (d === bd && (side === 'red' ? t < best : t > best))) { bd = d; best = t; } // mirrored tie-break
+    }
+    if (best >= 0) return best;
+  }
+  return -1;
 }
 
 module.exports = { STRATEGIES, normalizeStrategy, pickStrategy, planBuildPhase, wfProduce, DOCTRINES, decide, planOrders, evaluate, rankTargets, planResearch, SEED_DESIGNS };

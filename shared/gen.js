@@ -47,7 +47,7 @@ function generateMap(opts = {}) {
     m.homeRegions = { red: m.homeRegions.blue, blue: m.homeRegions.red }; m.swapped = true;
     return m;
   }
-  if (kind === 'warfront') return genWarfront(size, seed);
+  if (kind === 'warfront') return genWarfront(size, seed, opts.H);
   if (kind !== 'fractal' && kind !== 'planet') return genUS(size, seed);
   const clampN = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : d);
   // Tunable fractal parameters (AI map builders pick these; all clamped, defaults reproduce the original maps).
@@ -203,9 +203,11 @@ function genFractal(W, seed, opts) {
 // west half, BLUE the east half. Terrain is 180-degree point-symmetric (tile (q,r) <-> (W-1-q, H-1-r)), which is an
 // exact symmetry of the odd-r hex grid when H is even, so neither side gets the better ground. The seed changes the
 // terrain every match; the commanders place their own datacenters and war factories during the build phase.
-function genWarfront(W, seed) {
-  W = Math.max(20, Math.min(120, W | 0)); if (W % 2) W++;
-  const H = W, N = W * H, q0 = W / 2 - 1, q1 = W / 2;
+// Size is the player's choice: any even W and H in 20..200 (H defaults to W; both even keep the halves exact mirrors).
+function genWarfront(W, seed, Hopt) {
+  const even = (v) => { v = Math.max(20, Math.min(200, Math.round(+v) || 50)); return v % 2 ? v + 1 : v; };
+  W = even(W); const H = Hopt == null ? W : even(Hopt);
+  const N = W * H, q0 = W / 2 - 1, q1 = W / 2;
   const rng = zetaRng(seed, 7);
   const noise = zetaNoise(seed, 40), rough = zetaNoise(seed + 9973, 40);
   const roughness = 0.6 + rng() * 0.9, scale = 3 + rng() * 4, forest = 0.05 + rng() * 0.2;

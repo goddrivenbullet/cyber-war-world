@@ -13,13 +13,14 @@
 // Everything is symmetric (same numbers for both colours, no doctrine input). Any progress
 // resets the counter and lifts all effects. Repeat stalls re-arm after N, N/2, N/4 (min 8) turns.
 const { dist, center } = require('./hex');
+const { env: ENV } = require('./host'); // portable: no process.env in the core
 
 const BRK = {
-  turns: +(process.env.BREAKER_TURNS || 25), step: +(process.env.BREAKER_STEP || 6), maxLevel: 12,
-  attrition: 0.25, decay: 0.08, upkeepRise: 0.25, zoneOutsideDmg: 1, forceLevel: 2, marginBand: +(process.env.BREAKER_BAND || 0.03),
+  turns: +(ENV.BREAKER_TURNS || 25), step: +(ENV.BREAKER_STEP || 6), maxLevel: 12,
+  attrition: 0.25, decay: 0.08, upkeepRise: 0.25, zoneOutsideDmg: 1, forceLevel: 2, marginBand: +(ENV.BREAKER_BAND || 0.03),
 };
 // Anti-infinite-loop ceiling only (not a game rule). Hitting it logs an anomaly.
-const CEILING = +(process.env.TURN_CEILING || 5000);
+const CEILING = +(ENV.TURN_CEILING || 5000);
 
 function zoneCenter(map) {
   if (map._prep.zoneC != null) return map._prep.zoneC;

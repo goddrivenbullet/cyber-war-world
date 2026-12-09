@@ -20,7 +20,7 @@ const env = (k, d) => process.env[k] ?? d;
 const PORT = +env('PORT', 8080), DATA = env('DATA_DIR', path.join(__dirname, '..', 'data'));
 const REPLAYS = path.join(DATA, 'replays'); fs.mkdirSync(REPLAYS, { recursive: true });
 const CFG = { kind: env('MAP_KIND', 'us'), size: +env('MAP_SIZE', 40), maxTurns: +env('TURN_CEILING', 5000), orderTimeout: +env('ORDER_TIMEOUT_MS', 10000),
-  turnDelay: +env('TURN_DELAY_MS', 700), loop: env('LOOP', '1') === '1', loopPause: +env('LOOP_PAUSE_MS', 20000), maxMatches: +env('MAX_MATCHES', 0) };
+  turnDelay: +env('TURN_DELAY_MS', 700), buildDelay: +env('BUILD_DELAY_MS', 700), loop: env('LOOP', '1') === '1', loopPause: +env('LOOP_PAUSE_MS', 20000), maxMatches: +env('MAX_MATCHES', 0) };
 let seed = +env('SEED', 1);
 const MEMDIR = env('MEMORY_DIR', path.join(DATA, 'memory'));
 const AUTO_MAP = env('AUTO_MAP', '0') === '1'; // winner of the last match designs the next fractal map
@@ -97,7 +97,7 @@ async function run() {
       else broadcast({ type: 'frame', frame: f });
       if (M.st.wall && M.st.turn % 5 === 0) log(`BUILD T${M.st.turn} (${f.buildLeft}s left) | ${sideSummary('red')} | ${sideSummary('blue')}`);
       if (M.st.turn % 10 === 0 || M.st.winner) log(`T${M.st.turn} red dc=${f.stats.red.dcs} terr=${(f.stats.red.terr * 100).toFixed(1)}% | blue dc=${f.stats.blue.dcs} terr=${(f.stats.blue.terr * 100).toFixed(1)}%`);
-      await sleep(CFG.turnDelay);
+      await sleep(M.st.wall ? CFG.buildDelay : CFG.turnDelay); // BUILD_DELAY_MS paces wall-up turns (so ~BUILD_MS/BUILD_DELAY_MS build turns fit); TURN_DELAY_MS paces the war
     }
     const rep = replayOf({ map: M.map, frames: M.frames, cfg: { red: M.registered.red || { doctrine: SRC.sources.red }, blue: M.registered.blue || { doctrine: SRC.sources.blue } }, winner: M.st.winner, reason: M.st.reason, turns: M.st.turn }, { matchId: M.id, source: 'engine-live' });
     const base = `match-${CFG.kind}${M.map.W}-seed${M.seed}-${doc('red')}-vs-${doc('blue')}-${Date.now().toString(36)}`;

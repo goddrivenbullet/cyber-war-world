@@ -6,6 +6,7 @@ const { zetaRng } = require('./zeta');
 const { prepareMap } = require('./gen');
 const { dist, cube, within } = require('./hex');
 const BK = require('./breaker');
+const { env: ENV } = require('./host'); // portable: no process.env in the core
 
 const SIDES = ['red', 'blue'];
 const SIDE_ID = { red: 1, blue: 2 };
@@ -24,7 +25,7 @@ const DC_FW = 20, DC_FW_STEP = 10, IDS_MAX = 3;
 // WARFRONT mode (map.kind 'warfront'): while st.wall is set (the timed build phase) nothing crosses the centre wall,
 // fog stops at the wall, and only harden/recon cyber ops are allowed. Sides may place datacenters (build phase only)
 // and war factories on their own half, and produce from both. The engine lowers the wall after BUILD_MS.
-const WF = { dcCost: 8, maxDcs: 8, dcSpacing: 3, factoryCost: 6, maxFactories: 6, unitCap: +(process.env.UNIT_CAP || 150), startCredits: 40 };
+const WF = { dcCost: 8, maxDcs: 8, dcSpacing: 3, factoryCost: 6, maxFactories: 6, unitCap: +(ENV.UNIT_CAP || 150), startCredits: 40 };
 const wallOf = (map) => (map && map.wall) || null;
 function inWall(map, t) { const w = wallOf(map); if (!w) return false; const q = t % map.W; return q >= w.q0 && q <= w.q1; }
 function halfOf(map, t) { const w = wallOf(map); if (!w) return null; const q = t % map.W; return q < w.q0 ? 'red' : q > w.q1 ? 'blue' : null; }
@@ -179,6 +180,7 @@ function pathTo(st, map, unit, goal, occ) {
   if (cache.size > 50000) cache.clear();
   if (p) cache.set(key, p.slice()); return p; // no-path results are not cached (blockers move)
 }
+const FRIEND_JAM = +(ENV.FRIEND_JAM ?? 3); // Warfront maps only (150-unit armies on a split map), real moves only: look-ahead sims keep the occupancy-free cached paths
 function pathSearch(st, map, unit, goal, occ) {
   const P = pathPrep(map), prev = P.pPrev, cost = P.pCost, stamp = P.pStamp;
   const gen = ++P.pGen; if (gen > 2e9) { stamp.fill(0); P.pGen = 1; }
@@ -198,8 +200,9 @@ function pathSearch(st, map, unit, goal, occ) {
       for (const v of nb[t]) {
         if (naval ? T[v] !== '.' : (!air && T[v] === '.')) continue;
         if (lock && halfOf(map, v) !== lock) continue;
-        if (!air && !naval && occ && v !== goal) { const o = occ.get(v); if (o && o.side !== unit.side) continue; }
-        const nc = c + (air || naval ? 1 : TERRAIN[T[v]].cost);
+        let jam = 0; // a friendly ground unit on the tile blocks this turn: route around it if that is cheap (beta-tester fix: build-phase gridlock)
+        if (!air && !naval && occ && v !== goal) { const o = occ.get(v); if (o && o.side !== unit.side) continue; if (o && o !== unit && !st._sim && map.wall) jam = FRIEND_JAM; }
+        const nc = c + (air || naval ? 1 : TERRAIN[T[v]].cost) + jam;
         if (stamp[v] !== P.pGen || nc < cost[v]) { stamp[v] = P.pGen; cost[v] = nc; prev[v] = t; (buckets[nc + hexDist(P, v, goal)] ||= []).push(v); }
       }
     }
@@ -467,7 +470,8 @@ function resolveTurn(st, map, orders) {
   for (const u of st.units) {
     const S = spec(st, u);
     if (S.orbital) {
-      const q = (u.t % map.W + Math.round(map.W * 0.37)) % map.W, r0 = Math.round((map.H - 1) / 2 + ((map.H - 1) / 2) * Math.sin(st.turn * 0.9 + u.id));
+      let q = (u.t % map.W + Math.round(map.W * 0.37)) % map.W; const r0 = Math.round((map.H - 1) / 2 + ((map.H - 1) / 2) * Math.sin(st.turn * 0.9 + u.id));
+      if (st.wall && map.wall) { const w = map.wall; q = u.side === 'red' ? q % w.q0 : w.q1 + 1 + (q % (map.W - w.q1 - 1)); } // closed wall: the ground track stays over our own half (beta-tester fix)
       u.t = Math.max(0, Math.min(map.H - 1, r0)) * map.W + q; u.hp -= RULES.orbitDecay;
     } else if (S.cyber) { const i = map._prep.dcAt.get(u.t); if (i === undefined || st.dcs[i].owner !== SIDE_ID[u.side]) u.hp = 0; }
   }
@@ -540,6 +544,7 @@ function placeSite(st, map, s, b) {
     const have = st.units.reduce((a, u) => a + (u.side === s && u.hp > 0 && spec(st, u).factory ? 1 : 0), 0);
     const cost = Math.max(WF.factoryCost, entry.s.cost);
     if (have >= WF.maxFactories || side.credits < cost || groundAt(st, t)) return;
+    if (st.units.reduce((n, u) => n + (u.side === s && u.hp > 0 ? 1 : 0), 0) >= WF.unitCap) return; // a factory is a unit: it counts against the cap (beta-tester fix)
     side.credits -= cost; spawn(st, s, 'factory', t);
     st.log.push(`${s.toUpperCase()} builds a war factory`); st.events.push({ k: 'factory', t, side: s });
   }

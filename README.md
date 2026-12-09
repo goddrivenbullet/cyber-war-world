@@ -47,6 +47,11 @@ Units are parametric designs (domain land/sea/air/space/cyber/structure, mass, p
 ## Maps
 `MAP_KIND=us` (stylised continental US), `fractal` (zeta-seeded continent, any size) or `planet` (a whole-world strip: land anywhere except the poles/date line, 31 strategic datacenters, hexes of 40,075 km / width). `npm run balance -- --kind planet --size 160`. On generated worlds the two homelands sit at the ends of the fairest axis (neutral datacenters split evenly between them) and a seeded coin decides which colour gets which end. Balance batches play every seed as a full colour swap (homelands and initiative swapped, `initFlip`), so `red-side%` measures colour lean, `homeA%` geography lean and `red(as generated)%` what the arena actually plays.
 
+## Warfront on the phone and the AI beta testers
+- `shared/warfront.js` runs Atlas's Warfront rules without a server, in Node or React Native (no fs/process in the core; `shared/host.js` has native/web stubs). The Bearded Skulls Conquest app vendors it with `npm run sync:cyberwar`.
+- `npm run beta` plays the same rules AI vs AI across war plans and map sizes and writes `results/beta/summary.md`. In Docker: `COMPOSE_PROFILES=beta docker compose up -d beta`.
+- Details: `docs-dev/WARFRONT-PHONE-AND-BETA.md`.
+
 ## Scenarios and order sources (hooks)
 - **Scenarios**: `SCENARIO=tiny-corridor` (file in `scenarios/`, with or without `.json`) loads a data-driven scenario: map (preset `us`/`fractal` generator params or an explicit terrain grid), force placements per side, objectives, victory conditions (elimination default, plus `hold_by_turn` and `destroy_target`), turn limit, constraints and notes/historical outcome text. Format: `scenarios/SCHEMA.md`; example: `scenarios/tiny-corridor.json`; code: `shared/scenario.js`.
 - **Order sources**: `RED_SOURCE` / `BLUE_SOURCE` = `ai` (default) | `human` | `replay`. A human side submits orders with `POST /api/orders?side=red` (`{matchId, turn, orders}`) using the same order schema as the AI and the same validator (`shared/orders.js`), so it gets no extra powers. The engine waits up to `HUMAN_TIMEOUT_MS` (default 60000) and then falls back to the AI (`HUMAN_FALLBACK=ai`) or does nothing (`HUMAN_FALLBACK=hold`). Replay orders: `REPLAY_ORDERS_FILE`. Code: `shared/ordersrc.js`; test helper: `tools/scripted-human.js`.

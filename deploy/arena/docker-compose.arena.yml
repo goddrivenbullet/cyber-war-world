@@ -30,6 +30,7 @@ services:
       HUMAN_TIMEOUT_MS: ${HUMAN_TIMEOUT_MS:-60000}
       HUMAN_FALLBACK: ${HUMAN_FALLBACK:-ai}   # ai | hold
       TURN_DELAY_MS: ${TURN_DELAY_MS:-700}
+      BUILD_DELAY_MS: ${BUILD_DELAY_MS:-700}   # pace of wall-up build turns (TURN_DELAY_MS paces the war)
       LOOP: ${LOOP:-0}
       MAX_MATCHES: ${MAX_MATCHES:-1}
       DATA_DIR: /data
@@ -68,6 +69,27 @@ services:
     command: ["node", "/gw/llm-gw.js"]
     volumes: ["./arena/llm-gw.js:/gw/llm-gw.js:ro"]
     networks: [arena, llmlink]
+  # AI beta testers for the Warfront phone mode (tools/beta.js): AI vs AI nonstop on the exact warfront rules,
+  # reports in ./data/beta (summary.md + JSON). Off by default; switch it on with COMPOSE_PROFILES=beta.
+  # Needs no network at all (pure CPU); capped to one core so the live match keeps its pace.
+  beta:
+    <<: *app
+    profiles: ["beta"]
+    restart: unless-stopped
+    command: ["node", "tools/beta.js"]
+    environment:
+      BETA_LOOP: ${BETA_LOOP:-1}             # 1 = batch after batch, forever
+      BETA_GAMES: ${BETA_GAMES:-98}          # games per batch (reports rewritten after each batch)
+      BETA_SIZES: ${BETA_SIZES:-24,50,50,50,80,120}   # map sizes to rotate through (WxH or W)
+      BETA_DEPTH: ${BETA_DEPTH:-1}           # AI look-ahead (the phone uses 1)
+      BETA_PAUSE_MS: ${BETA_PAUSE_MS:-200}   # breather between games
+      BUILD_MS: ${BUILD_MS:-30000}           # build turns = ceil(BUILD_MS / BUILD_DELAY_MS)
+      BUILD_DELAY_MS: ${BUILD_DELAY_MS:-700}
+      UNIT_CAP: ${UNIT_CAP:-150}
+      BETA_OUT: /data/beta
+    volumes: ["./data/beta:/data/beta"]
+    cpus: 1.0
+
 networks:
   arena:
     name: cyberwar-arena

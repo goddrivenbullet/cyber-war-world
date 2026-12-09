@@ -10,7 +10,9 @@
     "loop": "node tools/loop.js",
     "balance": "node tools/balance.js",
     "record": "node tools/record.js",
-    "site": "node tools/build-site.js"
+    "site": "node tools/build-site.js",
+    "beta": "node tools/beta.js",
+    "mirror": "node tools/mirror.js"
   },
   "engines": { "node": ">=22" }
 }
