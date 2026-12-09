@@ -1,6 +1,8 @@
 (function () {
   'use strict';
   const CFG = window.CW_CONFIG || {};
+  // Public read-only relay feed (GitHub Pages only; the desktop viewer keeps its own engine socket). URL is fixed in live-relay.js and validated there.
+  const LIVE = window.CWLive || null, RELAY = !CFG.live && LIVE ? LIVE.url() : null;
   const $ = (id) => document.getElementById(id);
   const cv = $('cv'), ctx = cv.getContext('2d');
   const R = window.CWRender, RG = window.CWRange, I = window.CWInteract;
@@ -368,17 +370,18 @@
     const sel = $('matchSel');
     try {
       const idx = await (await fetch(CFG.matchesIndex || 'matches/index.json')).json();
-      sel.textContent = ''; if (CFG.live) sel.appendChild(opt('__live', '● Live match'));
+      sel.textContent = ''; if (CFG.live) sel.appendChild(opt('__live', '● Live match')); else if (RELAY) sel.appendChild(opt('__relay', '● Live (public feed)'));
       const groups = new Map(); // matches with a "group" go under a labelled heading (e.g. Globe battles); the rest stay in order below
       for (const m of idx.matches) { let host = sel; if (m.group) { host = groups.get(m.group); if (!host) { host = document.createElement('optgroup'); host.label = String(m.group).slice(0, 40); groups.set(m.group, host); sel.appendChild(host); } } host.appendChild(opt(m.file, m.title)); }
       for (const m of idx.feeds || []) sel.appendChild(opt(m.file, m.title));
-      sel.onchange = () => { if (sel.value === '__live') connectLive(); else { closeLive(); loadUrl(sel.value); } };
+      sel.onchange = () => { if (sel.value === '__live') connectLive(); else if (sel.value === '__relay') connectRelay(); else { closeLive(); loadUrl(sel.value); } };
       return idx;
     } catch (e) { sel.textContent = ''; sel.appendChild(opt(CFG.live ? '__live' : '', CFG.live ? '● Live match' : 'no index')); return null; }
   }
   // ---- live feed (ws) with a queue so a slow display never skips the end of a match ----
   let ws = null; const pending = [];
-  function closeLive() { if (ws) { ws.onclose = null; ws.close(); ws = null; } pending.length = 0; }
+  let relayRetry = null, relayFails = 0;
+  function closeLive() { clearTimeout(relayRetry); relayRetry = null; if (ws) { ws.onclose = null; ws.onmessage = null; ws.close(); ws = null; } pending.length = 0; }
   const sameMatch = (a, b) => a && b && a.seed === b.seed && a.red === b.red && a.blue === b.blue;
   function applyMsg(msg) {
     if (msg.type === 'hello') {
@@ -431,13 +434,16 @@
     }
     (Array.isArray(sh.history) ? sh.history.slice(-5) : []).forEach((h) => line('shist', 'R' + num(h.round) + ' · ' + T(h.a) + ' ' + T(h.score, 28) + ' ' + T(h.b) + (h.winner ? ' → ' + T(h.winner) : '')));
   }
-  function connectLive() {
+  function connectLive(relayUrl) {
     closeLive();
-    const url = CFG.engineWs || ('ws://' + location.hostname + ':' + (CFG.enginePort || 8080) + '/ws');
+    const url = relayUrl || CFG.engineWs || ('ws://' + location.hostname + ':' + (CFG.enginePort || 8080) + '/ws');
     ws = new WebSocket(url);
+    const sock = ws;
     ws.onmessage = (m) => {
+      if (relayUrl && (typeof m.data !== 'string' || m.data.length > LIVE.MAX_MSG)) return; // public feed: text only, size-capped
       let msg; try { msg = JSON.parse(m.data); } catch (e) { return; }
       if (!msg || typeof msg.type !== 'string') return;
+      if (relayUrl) { if (!LIVE.TYPES.includes(msg.type)) return; if (msg.type === 'hello') { if (!msg.map || !Array.isArray(msg.frames) || !msg.meta) return; sock.gotHello = true; relayFails = 0; } }
       if (msg.type === 'compute') { renderCompute(msg.compute); return; }
       if (msg.type === 'show') { renderShow(msg.show); return; }
       if (msg.type === 'hello' && msg.meta && msg.meta.show) renderShow(msg.meta.show);
@@ -448,7 +454,27 @@
         pending.push(msg); updateLive();
       } else applyMsg(msg);
     };
+    if (relayUrl) { ws.onclose = (ev) => relayClosed(sock, ev); return; }
     ws.onclose = () => { $('mode').textContent = 'live · reconnecting…'; setTimeout(connectLive, 2000); };
+  }
+  // Public feed: subscribe read-only (nothing is ever sent). When the feed is off or unreachable, fall back to the replays and
+  // retry quietly with backoff while "Live (public feed)" stays selected.
+  let fallbackIdx = null;
+  function connectRelay() { if (RELAY) connectLive(RELAY); }
+  function relayClosed(sock, ev) {
+    if (ws !== sock) return; ws = null;
+    const off = ev && ev.code === 4001; relayFails++;
+    const wait = Math.min(300000, (off ? 60000 : 5000) * Math.pow(2, Math.min(6, relayFails - 1))) * (0.8 + Math.random() * 0.4);
+    if (!sock.gotHello || off) { // feed off / never started: show replays instead of a dead live view
+      $('mode').textContent = 'live feed offline · showing replays';
+      if (!(rep && !rep.live) && fallbackIdx && fallbackIdx.matches.length) loadUrl((fallbackIdx.matches.find((m) => m.group) || fallbackIdx.matches[0]).file);
+    } else $('mode').textContent = 'live · reconnecting…';
+    relayRetry = setTimeout(() => { if ($('matchSel').value === '__relay') connectRelay(); }, wait);
+  }
+  async function relayIsOn() { // tiny read-only status check before opening a socket; any failure = off
+    const u = LIVE && LIVE.statusUrl(); if (!u) return false;
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 4000);
+    try { const r = await fetch(u, { signal: c.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) return false; const s = await r.json(); return !!s && s.feed === 'on'; } catch (e) { return false; } finally { clearTimeout(t); }
   }
   // All-time RED vs BLUE scoreboard (server keeps the persisted tally at /api/score)
   const seriesSeen = {};
@@ -482,7 +508,7 @@
   if (CFG.live) { setInterval(refreshScore, 5000); refreshScore(); }
   (async function boot() {
     const q = new URLSearchParams(location.search);
-    const idx = await initIndex();
+    const idx = await initIndex(); fallbackIdx = idx;
     // ?replay= / ?range= only accept same-site relative paths (no outside data)
     const safe = (u) => typeof u === 'string' && /^[\w./-]+$/.test(u) && !u.includes('..') && !u.startsWith('/');
     const showInSel = (u) => { // keep the dropdown in step with the replay actually loaded (name shown as plain text)
@@ -493,6 +519,7 @@
     if (q.get('replay') && safe(q.get('replay'))) { showInSel(q.get('replay')); await loadUrl(q.get('replay')); const t = parseInt(q.get('t'), 10); if (t > 0 && rep) { fi = Math.min(t, count() - 1); anim = 1; playing = false; $('play').textContent = '▶'; log.dirty = true; dirty = true; updateHud(); } }
     else if (q.get('range') && safe(q.get('range'))) { showInSel(q.get('range')); loadUrl(q.get('range')); }
     else if (CFG.live) connectLive();
+    else if (RELAY && await relayIsOn()) { $('matchSel').value = '__relay'; connectRelay(); }
     else if (idx && idx.matches.length) { const first = idx.matches.find((m) => m.group) || idx.matches[0]; $('matchSel').value = first.file; loadUrl(first.file); } // the newest globe battle (listed first) opens by default
   })();
 })();

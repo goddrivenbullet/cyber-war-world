@@ -1,0 +1,9 @@
+{
+  "name": "cyber-war-live-relay",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker + Durable Object relay for the public read-only live feed (no runtime dependencies)",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

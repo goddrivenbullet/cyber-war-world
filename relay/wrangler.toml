@@ -1,0 +1,37 @@
+# Cloudflare Worker for the Cyber War World public LIVE feed. NO SECRETS IN THIS FILE.
+# Secrets are set once by the account owner with:  npx wrangler secret put RELAY_PUBLISH_TOKEN   (and ADMIN_TOKEN, IP_HASH_SALT)
+name = "cyber-war-live"
+main = "worker.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+# Kill switch #1: set to "false" and redeploy (or edit the variable in the dashboard) to stop the feed everywhere.
+FEED_ENABLED = "true"
+ALLOWED_ORIGIN = "https://goddrivenbullet.github.io"
+MAX_VIEWERS = "500"
+CONNECTS_PER_MIN_PER_IP = "12"
+MAX_PUBLISH_BYTES = "524288"
+MAX_OUT_BYTES = "524288"
+PUBLISH_PER_MIN = "240"
+HELLO_FRAMES = "30"
+
+[[durable_objects.bindings]]
+name = "LIVE_FEED"
+class_name = "LiveFeed"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveFeed"]
+
+# Read-only monitoring for the security bot (Workers Analytics Engine). Queried with an API token scoped to
+# "Account Analytics: Read" only. Remove this block to run without analytics.
+[[analytics_engine_datasets]]
+binding = "FEED_ANALYTICS"
+dataset = "cyber_war_live_feed"
+
+# Workers Logs stay OFF: invocation logs can include request metadata (client address headers). Monitoring is the
+# Analytics Engine dataset above, which only ever receives salted, truncated IP hashes.
+[observability]
+enabled = false

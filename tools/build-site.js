@@ -14,7 +14,7 @@ if (!ASSETS_ONLY) {
   fs.mkdirSync(path.join(OUT, 'matches'), { recursive: true });
   fs.mkdirSync(path.join(OUT, 'feeds'), { recursive: true });
 }
-for (const f of ['index.html', 'style.css', 'app.js', 'render.js', 'range.js', 'interact.js', 'units.js', 'forts.js', 'topo.js', 'globe.js', 'theme.js', 'theme.css', 'fx.js', 'fx.css', 'logo.webp', 'logo-lg.webp', 'logo-lg.jpg', 'favicon.png', 'apple-touch-icon.jpg', 'logo.jpg']) fs.copyFileSync(path.join(PUB, f), path.join(OUT, f));
+for (const f of ['index.html', 'style.css', 'app.js', 'render.js', 'range.js', 'interact.js', 'units.js', 'forts.js', 'topo.js', 'globe.js', 'theme.js', 'theme.css', 'fx.js', 'fx.css', 'live-relay.js', 'logo.webp', 'logo-lg.webp', 'logo-lg.jpg', 'favicon.png', 'apple-touch-icon.jpg', 'logo.jpg']) fs.copyFileSync(path.join(PUB, f), path.join(OUT, f));
 // Cache-busting: rewrites every ?v=N in index.html to SITE_VERSION so browsers refetch scripts.
 { const f = path.join(OUT, 'index.html'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\?v=\d+/g, '?v=' + SITE_VERSION)); }
 fs.writeFileSync(path.join(OUT, 'config.js'), "window.CW_CONFIG = { live: false, matchesIndex: 'matches/index.json' };\n");
