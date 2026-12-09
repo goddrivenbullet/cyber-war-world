@@ -31,7 +31,8 @@ function playOne(g) {
   const t0 = Date.now(); let m;
   const note = (turn, list) => { for (const v of list) { const k = norm(v); if (!viol.has(k)) rec.firstViolation = rec.firstViolation || { turn, msg: v }; viol.set(k, (viol.get(k) || 0) + 1); } };
   try {
-    m = WF.newWarfront({ seed: g.seed, size: g.W, H: g.H, buildTurns: BUILD_TURNS });
+    m = WF.newWarfront({ seed: g.seed, size: g.stage ? undefined : g.W, H: g.stage ? undefined : g.H, buildTurns: BUILD_TURNS, ...(g.stage ? { stage: g.stage } : {}) });
+    if (g.stage) rec.stage = g.stage;
     m.st.maxTurns = CEILING_MAX;
     rec.W = m.map.W; rec.H = m.map.H;
     const plan = { red: WF.presetPlan(g.red, m, 'red'), blue: WF.presetPlan(g.blue, m, 'blue') };

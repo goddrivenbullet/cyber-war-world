@@ -11,7 +11,12 @@
   const SIDE = [null, 'red', 'blue'];
   const up = (s) => String(s || '').toUpperCase();
   const num = (x, d = 1) => (typeof x === 'number' && isFinite(x) ? String(Math.round(x * Math.pow(10, d)) / Math.pow(10, d)) : '?');
-  const xy = (map, t) => (t == null || t < 0 ? '?' : (t % map.W) + ',' + ((t / map.W) | 0));
+  const xy = (map, t) => {
+    if (t == null || t < 0) return '?';
+    const TP = G.CWTopo || (typeof require === 'function' ? require('./topo.js') : null);
+    if (map.topo && map.topo.shape === 'sphere' && TP) { const ll = TP.lonLat(TP.build(map.topo), t); return Math.abs(Math.round(ll[1])) + '°' + (ll[1] >= 0 ? 'N' : 'S') + ' ' + Math.abs(Math.round(ll[0])) + '°' + (ll[0] >= 0 ? 'E' : 'W'); }
+    return (t % map.W) + ',' + ((t / map.W) | 0);
+  };
   const hexKm = (map) => map.hexKm || (map.kind === 'planet' ? 40075 / map.W : 4500 / map.W);
   const UNITS = () => (G.CW_UNITS || {});
 

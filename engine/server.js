@@ -28,6 +28,12 @@ const MEMDIR = env('MEMORY_DIR', path.join(DATA, 'memory'));
 const AUTO_MAP = env('AUTO_MAP', '0') === '1'; // winner of the last match designs the next fractal map
 const BUILD_MS = +env('BUILD_MS', 30000); // WARFRONT: real-time build phase before the centre wall opens
 const WARFRONT = CFG.kind === 'warfront';
+// MAP_GROWTH=1 (Warfront only, off by default so the live show and old replays are unchanged): every successive match is played on
+// a bigger and more curved battlefield (shared/topo.js STAGES: curved band 50, deep curve 60, cylinder 72, globe ~76, globe ~88 = cap).
+// The match index is the game number inside the current KOTH round (KOTH), else the engine's match counter. MAP_STAGE=1..5 pins one
+// stage. MAP_CURV=<number> (with MAP_SIZE) plays a fixed curvature instead: 0 flat, 0..1 band, 1 cylinder, 2 globe.
+const TP = require('../shared/topo');
+const GROWTH = WARFRONT && env('MAP_GROWTH', '0') === '1', GROWTH_STAGE = env('MAP_STAGE', ''), FIXED_CURV = WARFRONT && process.env.MAP_CURV != null ? +process.env.MAP_CURV : 0;
 // DUEL="Windows,macOS": a live two-machine show. The first name is the remote commander (a process on another machine
 // that joins with SIDE=auto), the second is the in-engine Overmind. Seats swap colour every match and every label,
 // replay title and score uses these names instead of red/blue doctrines.
@@ -115,7 +121,10 @@ function newMatch() {
   let map, st;
   if (SCENARIO) { ({ map, state: st } = newScenarioGame(SCENARIO)); }
   else {
-    map = nextParams ? generateMap({ kind: 'fractal', ...nextParams }) : generateMap({ kind: CFG.kind, size: CFG.size, seed });
+    const g = GROWTH ? TP.stageFor(KOTH_ON ? K.game : matchNo, GROWTH_STAGE) : null;
+    map = nextParams ? generateMap({ kind: 'fractal', ...nextParams })
+      : g ? generateMap({ kind: CFG.kind, size: g.size, seed, curv: g.curv, stage: g.stage })
+        : generateMap({ kind: CFG.kind, size: CFG.size, seed, ...(FIXED_CURV > 0 ? { curv: FIXED_CURV } : {}) });
     if (nextParams) seed = map.seed;
     st = R.newGame(map, { seed, maxTurns: CFG.maxTurns });
   }
@@ -130,13 +139,15 @@ function newMatch() {
     names = { red: remoteRed ? DUEL[0] : DUEL[1], blue: remoteRed ? DUEL[1] : DUEL[0] };
   }
   M = { id: `m${Date.now().toString(36)}-${seed}`, seed, map, st, frames: [R.frame(st, map)], orders: {}, registered: M && !DUEL_ON && !KOTH_ON ? M.registered : {}, names, phase: 'starting', done: false, buildEnds: null, mapRev: st.mapRev | 0 };
+  if (map.topo) log(`map growth: stage ${map.topo.stage || '-'} ${map.topo.shape} curvature ${map.topo.curv} cells ${map.W * map.H} unit cap ${R.wfOf(map).unitCap}`);
   log(`match ${M.id} kind=${map.kind} size=${map.W}x${map.H} land=${map.landCount} dcs=${map.dcs.length} zeros=${ZETA_SOURCE}`);
   broadcast(hello());
 }
 // Resolve a non-AI side's orders (human: waits up to HUMAN_TIMEOUT_MS then falls back to AI or hold; replay: recorded orders).
 async function collectFromSource(side, aiFallback) { return SRC.get(side, M.st, M.map, M.id, aiFallback, sleep); }
 
-const meta = () => ({ wall: !!M.st.wall, matchId: M.id, seed: M.seed, kind: M.map.kind, size: M.map.W, red: M.names ? M.names.red : M.registered.red?.doctrine || '?', blue: M.names ? M.names.blue : M.registered.blue?.doctrine || '?', names: M.names || undefined, show: showState(), winner: M.st.winner, reason: M.st.reason, turns: M.st.turn });
+const topoMeta = (m) => (m.topo ? { shape: m.topo.shape, stage: m.topo.stage || null, curv: m.topo.curv, cells: m.W * m.H, size: (m.params && m.params.size) || m.W, unitCap: R.wfOf(m).unitCap } : undefined);
+const meta = () => ({ wall: !!M.st.wall, matchId: M.id, seed: M.seed, kind: M.map.kind, size: (M.map.topo && M.map.params && M.map.params.size) || M.map.W, topo: topoMeta(M.map), red: M.names ? M.names.red : M.registered.red?.doctrine || '?', blue: M.names ? M.names.blue : M.registered.blue?.doctrine || '?', names: M.names || undefined, show: showState(), winner: M.st.winner, reason: M.st.reason, turns: M.st.turn });
 // Live "compute" readout: per side, what the machine behind it is doing (remote commander reports its own numbers with its orders).
 const num = (v, lo, hi) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : null);
 function cleanTele(t) { t = t && typeof t === 'object' ? t : {}; return { cpu: num(t.cpu, 0, 100), gpu: num(t.gpu, 0, 100), ram: num(t.ram, 0, 100), cores: num(t.cores, 1, 512), depth: num(t.depth, 0, 99), width: num(t.width, 0, 99), macros: num(t.macros, 0, 9999), ms: num(t.ms, 0, 600000), workers: num(t.workers, 0, 512), llm: typeof t.llm === 'string' ? t.llm.slice(0, 40) : null, model: typeof t.model === 'string' ? t.model.slice(0, 30) : null }; }
@@ -173,7 +184,7 @@ async function run() {
     if (noShow) { log(`no-show after ${JOIN_TIMEOUT / 1000}s: ${noShow.join(', ')}; round abandoned`); kothForfeit(noShow); broadcast({ type: 'show', show: showState() }); continue; }
     var doc = (s) => (M.registered[s] ? M.registered[s].doctrine : SRC.sources[s]);
     log(`commanders ready: red=${doc('red')} blue=${doc('blue')}`);
-    if (M.st.wall) { M.buildEnds = Date.now() + BUILD_MS; log(`BUILD PHASE: ${BUILD_MS / 1000}s, wall closed; each side builds its own half (${M.map.W}x${M.map.H}, wall cols ${M.map.wall.q0}-${M.map.wall.q1})`); }
+    if (M.st.wall) { M.buildEnds = Date.now() + BUILD_MS; log(`BUILD PHASE: ${BUILD_MS / 1000}s, wall closed; each side builds its own half (${M.map.topo ? M.map.topo.shape + ' ' + M.map.W * M.map.H + ' cells' : M.map.W + 'x' + M.map.H + ', wall cols ' + M.map.wall.q0 + '-' + M.map.wall.q1})`); }
     let wallNote = null;
     while (!M.st.winner) {
       if (M.st.wall && Date.now() >= M.buildEnds) { // build phase over: the wall comes down
@@ -223,7 +234,7 @@ async function run() {
       await sleep(budget ? Math.max(0, delayMs - (Date.now() - t0)) : delayMs); // BUILD_DELAY_MS paces wall-up turns (so ~BUILD_MS/BUILD_DELAY_MS build turns fit); TURN_DELAY_MS paces the war
     }
     const rep = replayOf({ map: M.map, frames: M.frames, cfg: M.names ? { red: { doctrine: M.names.red }, blue: { doctrine: M.names.blue } } : { red: M.registered.red || { doctrine: SRC.sources.red }, blue: M.registered.blue || { doctrine: SRC.sources.blue } }, winner: M.st.winner, reason: M.st.reason, turns: M.st.turn }, { matchId: M.id, source: 'engine-live', ...(M.names ? { names: M.names } : {}), ...(KOTH_ON ? { round: K.round, game: K.game + 1 } : {}) });
-    const base = `match-${CFG.kind}${M.map.W}-seed${M.seed}-${M.names ? slug(M.names.red) : doc('red')}-vs-${M.names ? slug(M.names.blue) : doc('blue')}-${Date.now().toString(36)}`;
+    const base = `match-${CFG.kind}${M.map.topo ? M.map.topo.shape + ((M.map.params && M.map.params.size) || M.map.W) : M.map.W}-seed${M.seed}-${M.names ? slug(M.names.red) : doc('red')}-vs-${M.names ? slug(M.names.blue) : doc('blue')}-${Date.now().toString(36)}`;
     fs.writeFileSync(path.join(REPLAYS, base + '.json'), JSON.stringify(rep));
     fs.writeFileSync(path.join(REPLAYS, base + '.range.jsonl'), toJsonl(framesToRange(M.map, M.frames)));
     log(`MATCH OVER: winner=${M.st.winner} (${M.st.reason}) in ${M.st.turn} turns -> ${base}.json`);

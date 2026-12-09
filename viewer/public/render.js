@@ -82,20 +82,55 @@
   const DIR_ODD = [[1, 0], [1, -1], [0, -1], [-1, 0], [0, 1], [1, 1]];
   const EDGE_ANG = [[-30, 30], [-90, -30], [-150, -90], [150, 210], [90, 150], [30, 90]];
 
+  // ---- curved maps (MAP_GROWTH, shared/topo.js): a 'band' is drawn bent into an arch whose angle grows with the curvature
+  // (curv x 180 degrees: a slight bow at stage 1, a deep horseshoe at stage 2); a 'cylinder' is the flat strip repeated
+  // east-west so panning sideways wraps around; the 'sphere' is drawn by globe.js. ----
+  const isArch = (map) => !!(map && map.topo && map.topo.shape === 'band');
+  const isWrap = (map) => !!(map && map.topo && map.topo.shape === 'cylinder');
+  const archCache = new WeakMap();
+  function archGeom(map) {
+    let g = archCache.get(map); if (g) return g;
+    const W = map.W, H = map.H, span = Math.max(0.05, map.topo.curv) * Math.PI, rows = (H - 1) * 0.8660254 + 1;
+    const rMid = W / span, r0 = Math.max(rows * 0.2, rMid - rows / 2), N = W * H;
+    const x = new Float64Array(N), y = new Float64Array(N), rot = new Float64Array(N), sc = new Float64Array(N);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let t = 0; t < N; t++) {
+      const q = t % W, r = (t / W) | 0, fx = q + 0.5 * (r & 1) + 0.5, fy = r * 0.8660254 + 0.5;
+      const phi = ((fx - (W + 0.5) / 2) / W) * span, rho = r0 + (rows - fy);
+      x[t] = rho * Math.sin(phi); y[t] = -rho * Math.cos(phi); rot[t] = phi; sc[t] = Math.max(0.35, rho / (r0 + rows / 2));
+      if (x[t] < minX) minX = x[t]; if (x[t] > maxX) maxX = x[t]; if (y[t] < minY) minY = y[t]; if (y[t] > maxY) maxY = y[t];
+    }
+    g = { x, y, rot, sc, minX: minX - 0.7, minY: minY - 0.7, uw: maxX - minX + 1.4, uh: maxY - minY + 1.4 };
+    archCache.set(map, g); return g;
+  }
+  function wallTiles(map) { // curved maps: the topology's wall belt (cylinder: centre columns and the seam)
+    const T = map.topo && G.CWTopo ? G.CWTopo.build(map.topo) : null; return T ? T.front.half : null;
+  }
   function layout(map, rect) {
-    const uw = map.W + 0.5, uh = (map.H - 1) * 0.8660254 + 1;
+    const g = isArch(map) ? archGeom(map) : null;
+    const uw = g ? g.uw : map.W + 0.5, uh = g ? g.uh : (map.H - 1) * 0.8660254 + 1;
     const unit = Math.min(rect.w / uw, rect.h / uh);
     const ox = rect.x + (rect.w - uw * unit) / 2, oy = rect.y + (rect.h - uh * unit) / 2;
-    return { unit, R: unit / SQ3, ox, oy, uw, uh };
+    return { unit, R: unit / SQ3, ox, oy, uw, uh, arch: g, wrapW: isWrap(map) ? uw * unit : 0 };
   }
   function tileXY(map, L, t) {
+    if (L.arch) return [L.ox + (L.arch.x[t] - L.arch.minX) * L.unit, L.oy + (L.arch.y[t] - L.arch.minY) * L.unit];
     const q = t % map.W, r = (t / map.W) | 0;
     return [L.ox + (q + 0.5 * (r & 1) + 0.5) * L.unit, L.oy + (r * 0.8660254 + 0.5) * L.unit];
   }
-  function hexPath(ctx, x, y, R) {
+  function hexPath(ctx, x, y, R, rot, sx) {
     ctx.beginPath();
-    for (let k = 0; k < 6; k++) { const a = (Math.PI / 180) * (60 * k - 30); ctx[k ? 'lineTo' : 'moveTo'](x + R * Math.cos(a), y + R * Math.sin(a)); }
+    if (rot == null) { for (let k = 0; k < 6; k++) { const a = (Math.PI / 180) * (60 * k - 30); ctx[k ? 'lineTo' : 'moveTo'](x + R * Math.cos(a), y + R * Math.sin(a)); } }
+    else { const c = Math.cos(rot), s = Math.sin(rot); for (let k = 0; k < 6; k++) { const a = (Math.PI / 180) * (60 * k - 30), lx = R * Math.cos(a) * sx, ly = R * Math.sin(a); ctx[k ? 'lineTo' : 'moveTo'](x + lx * c - ly * s, y + lx * s + ly * c); } }
     ctx.closePath();
+  }
+  // a tile's hexagon (bent and scaled on an arch)
+  function tileHex(ctx, L, t, x, y, R) { if (L.arch) hexPath(ctx, x, y, R * 1.04, L.arch.rot[t], L.arch.sc[t]); else hexPath(ctx, x, y, R); }
+  // a point on a tile's rim at angle a (radians), bent with the tile on an arch
+  function rimXY(L, t, x, y, R, a) {
+    if (!L.arch) return [x + R * Math.cos(a), y + R * Math.sin(a)];
+    const r = L.arch.rot[t], c = Math.cos(r), s = Math.sin(r), lx = R * Math.cos(a) * L.arch.sc[t], ly = R * Math.sin(a);
+    return [x + lx * c - ly * s, y + lx * s + ly * c];
   }
   // ---- fractal glyphs (ported from island-conquest src/ui/fractals.ts) ----
   function sierp(ctx, x1, y1, x2, y2, x3, y3, d) {
@@ -166,14 +201,14 @@
   }
   const inVis = (v, x, y, pad) => x >= v.x0 - pad && x <= v.x1 + pad && y >= v.y0 - pad && y <= v.y1 + pad;
 
-  function buildBase(ctx, map, L, opts, vis) {
-    ctx.fillStyle = C.bg; ctx.fillRect(vis.x0, vis.y0, vis.x1 - vis.x0, vis.y1 - vis.y0);
+  function buildBase(ctx, map, L, opts, vis, noBg) {
+    if (!noBg) { ctx.fillStyle = C.bg; ctx.fillRect(vis.x0, vis.y0, vis.x1 - vis.x0, vis.y1 - vis.y0); }
     const pad = L.unit, pal = regionPalette(map);
     for (let t = 0; t < map.W * map.H; t++) {
       const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue;
       const ter = map.terrain[t];
-      if (ter === '.') { hexPath(ctx, x, y, L.R * 0.96); ctx.fillStyle = (t * 7) % 5 ? '#0A1824' : '#0C1C2A'; ctx.fill(); continue; }
-      hexPath(ctx, x, y, L.R + 0.4); ctx.fillStyle = pal.fill(t)[(t * 3 + ((t / map.W) | 0)) % 3]; ctx.fill();
+      if (ter === '.') { tileHex(ctx, L, t, x, y, L.R * 0.96); ctx.fillStyle = (t * 7) % 5 ? '#0A1824' : '#0C1C2A'; ctx.fill(); continue; }
+      tileHex(ctx, L, t, x, y, L.R + 0.4); ctx.fillStyle = pal.fill(t)[(t * 3 + ((t / map.W) | 0)) % 3]; ctx.fill();
       if (ter === 'm' && L.R > 4) { ctx.beginPath(); ctx.moveTo(x - L.R * 0.45, y + L.R * 0.3); ctx.lineTo(x, y - L.R * 0.4); ctx.lineTo(x + L.R * 0.45, y + L.R * 0.3); ctx.strokeStyle = 'rgba(231,238,246,0.25)'; ctx.lineWidth = 1; ctx.stroke(); }
     }
     // state / sector borders
@@ -187,7 +222,7 @@
         const nq = q + dq, nr = r + dr; if (nq < 0 || nq >= map.W || nr < 0 || nr >= map.H) return;
         const u = nr * map.W + nq; if (map.region[u] < 0 || map.region[u] === map.region[t]) return;
         const [a0, a1] = EDGE_ANG[k].map((a) => (a * Math.PI) / 180);
-        ctx.moveTo(x + L.R * Math.cos(a0), y + L.R * Math.sin(a0)); ctx.lineTo(x + L.R * Math.cos(a1), y + L.R * Math.sin(a1));
+        const p0 = rimXY(L, t, x, y, L.R, a0), p1 = rimXY(L, t, x, y, L.R, a1); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]);
       });
     }
     ctx.stroke();
@@ -205,11 +240,12 @@
     for (let t = 0; t < f.owner.length; t++) {
       const o = +f.owner[t]; if (!o || map.terrain[t] === '.') continue;
       const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue;
-      hexPath(ctx, x, y, L.R * 0.98); ctx.fillStyle = o === 1 ? 'rgba(255,107,74,0.40)' : 'rgba(61,220,255,0.34)'; ctx.fill();
+      tileHex(ctx, L, t, x, y, L.R * 0.98); ctx.fillStyle = o === 1 ? 'rgba(255,107,74,0.40)' : 'rgba(61,220,255,0.34)'; ctx.fill();
     }
     // warfront: the centre wall while it is closed (build phase)
     if (f.wall && map.wall) {
-      for (let t = 0; t < map.W * map.H; t++) { const q = t % map.W; if (q < map.wall.q0 || q > map.wall.q1) continue; const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue; hexPath(ctx, x, y, L.R * 0.98); ctx.fillStyle = (((t / map.W) | 0) % 2) ? 'rgba(226,177,90,0.75)' : 'rgba(120,90,40,0.85)'; ctx.fill(); }
+      const half = wallTiles(map);
+      for (let t = 0; t < map.W * map.H; t++) { const q = t % map.W; if (half ? half[t] !== 0 : (q < map.wall.q0 || q > map.wall.q1)) continue; const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue; tileHex(ctx, L, t, x, y, L.R * 0.98); ctx.fillStyle = (((t / map.W) | 0) % 2) ? 'rgba(226,177,90,0.75)' : 'rgba(120,90,40,0.85)'; ctx.fill(); }
     }
     // front lines (edges between red and blue tiles)
     ctx.save(); ctx.strokeStyle = C.gold; ctx.globalAlpha = 0.65; ctx.lineWidth = Math.max(1, L.R * 0.16); ctx.beginPath();
@@ -221,13 +257,15 @@
         if (k > 2) return; const nq = q + dq, nr = r + dr; if (nq < 0 || nq >= map.W || nr < 0 || nr >= map.H) return;
         const u = nr * map.W + nq, ou = +f.owner[u]; if (!ou || ou === o) return;
         const [a0, a1] = EDGE_ANG[k].map((a) => (a * Math.PI) / 180);
-        ctx.moveTo(x + L.R * Math.cos(a0), y + L.R * Math.sin(a0)); ctx.lineTo(x + L.R * Math.cos(a1), y + L.R * Math.sin(a1));
+        const p0 = rimXY(L, t, x, y, L.R, a0), p1 = rimXY(L, t, x, y, L.R, a1); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]);
       });
     }
     ctx.stroke(); ctx.restore();
   }
   // nearest tile to a point in layout (world) coordinates, or -1 when the point is off the map
   function pick(map, L, wx, wy) {
+    if (L.wrapW) { const w = L.wrapW; wx = L.ox + ((((wx - L.ox) % w) + w) % w); }
+    if (L.arch) { let best = -1, bd = Infinity; for (let t = 0; t < map.W * map.H; t++) { const p = tileXY(map, L, t), d = (p[0] - wx) * (p[0] - wx) + (p[1] - wy) * (p[1] - wy); if (d < bd) { bd = d; best = t; } } return bd <= (L.unit * 0.62) * (L.unit * 0.62) ? best : -1; }
     const rr = Math.round(((wy - L.oy) / L.unit - 0.5) / 0.8660254); let best = -1, bd = Infinity;
     for (let r = rr - 1; r <= rr + 1; r++) {
       if (r < 0 || r >= map.H) continue;
@@ -256,11 +294,19 @@
     const map = rep.map, f = rep.frames[fi]; const L = layout(map, rect);
     const view = opts.view || IDENT, cw = opts.cw || rect.x + rect.w, ch = opts.ch || rect.y + rect.h, settled = opts.settled !== false;
     const vis = { x0: -view.px / view.z, y0: -view.py / view.z, x1: (cw - view.px) / view.z, y1: (ch - view.py) / view.z };
-    const base = getLayer(map, 'base', rect.x + ',' + rect.y + ',' + rect.w + ',' + rect.h + (opts.noWheel ? 'n' : ''), cw, ch, view, settled, (c, v) => buildBase(c, map, L, opts, v));
+    const KS = L.wrapW ? [-1, 0, 1, 2] : [0]; // cylinder: the strip repeats east-west, so panning sideways goes round and round
+    const copies = (fn) => (c, v) => { for (const k of KS) { const dx = k * L.wrapW; if (L.wrapW && (L.ox + dx > v.x1 || L.ox + dx + L.wrapW < v.x0)) continue; c.save(); c.translate(dx, 0); fn(c, { x0: v.x0 - dx, y0: v.y0, x1: v.x1 - dx, y1: v.y1 }); c.restore(); } };
+    const base = getLayer(map, 'base', rect.x + ',' + rect.y + ',' + rect.w + ',' + rect.h + (opts.noWheel ? 'n' : ''), cw, ch, view, settled, (c, v) => { c.fillStyle = C.bg; c.fillRect(v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0); copies((c2, v2) => { buildBase(c2, map, L, opts, v2, true); if (L.wrapW) seamLine(c2, L); })(c, v); }); // background once, then each copy's tiles (a per-copy fill would wipe its neighbour)
     blit(ctx, base, view);
-    const ov = getLayer(map, 'ov', f.owner + (f.wall && map.wall ? 'w' : '') + '|' + rect.w + ',' + rect.h, cw, ch, view, settled, (c, v) => buildOverlay(c, map, L, f, v));
+    const ov = getLayer(map, 'ov', f.owner + (f.wall && map.wall ? 'w' : '') + '|' + rect.w + ',' + rect.h, cw, ch, view, settled, copies((c, v) => buildOverlay(c, map, L, f, v)));
     blit(ctx, ov, view);
     ctx.save(); ctx.translate(view.px, view.py); ctx.scale(view.z, view.z);
+    const vis0 = vis;
+    for (const k of KS) { const dx = k * L.wrapW; if (L.wrapW && (L.ox + dx > vis0.x1 || L.ox + dx + L.wrapW < vis0.x0)) continue; ctx.save(); ctx.translate(dx, 0); drawDynamic({ x0: vis0.x0 - dx, y0: vis0.y0, x1: vis0.x1 - dx, y1: vis0.y1 }); ctx.restore(); }
+    ctx.restore();
+    return L;
+    function drawDynamic(vis) {
+    const near = (a, b) => (L.wrapW && Math.abs(b[0] - a[0]) > L.wrapW / 2 ? [b[0] - Math.sign(b[0] - a[0]) * L.wrapW, b[1]] : b); // shortest way round the cylinder
     const pad = L.unit * 2;
     const depth = L.R > 9 ? 3 : L.R > 5 ? 2 : 1;
     // datacenters
@@ -305,21 +351,25 @@
     const P = (t) => tileXY(map, L, t);
     for (const e of f.events || []) {
       if (e.k === 'hack' || e.k === 'disrupt') {
-        const src = e.from != null ? P(map.dcs[e.from].t) : null; const dst = e.k === 'hack' ? P(map.dcs[e.dc].t) : e.to != null ? P(map.dcs[e.to].t) : null;
+        const src = e.from != null ? P(map.dcs[e.from].t) : null; let dst = e.k === 'hack' ? P(map.dcs[e.dc].t) : e.to != null ? P(map.dcs[e.to].t) : null; if (src && dst) dst = near(src, dst);
         if (!src || !dst) continue; const col = e.side === 'red' ? C.red : C.blue;
         const head = arc(ctx, src[0], src[1], dst[0], dst[1], Math.hypot(dst[0] - src[0], dst[1] - src[1]) * 0.35, col, Math.max(1.5, L.R * 0.3), anim * 1.25, L.R * 2.2);
         ctx.save(); ctx.fillStyle = '#fff'; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(head[0], head[1], L.R * 0.45, 0, Math.PI * 2); ctx.fill(); ctx.restore();
         if (e.ok && anim > 0.75) ring(ctx, dst[0], dst[1], L.R * (1.5 + 3 * (anim - 0.75)), col);
       } else if (e.k === 'missile' || e.k === 'drone') {
-        const a = P(e.from), b = P(e.t);
+        const a = P(e.from), b = near(a, P(e.t));
         const head = arc(ctx, a[0], a[1], b[0], b[1], e.k === 'missile' ? Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.5 : L.R, C.shot, Math.max(1, L.R * 0.2), anim * 1.1, L.R);
         if (anim < 0.9) { ctx.fillStyle = C.shot; ctx.beginPath(); ctx.arc(head[0], head[1], L.R * 0.35, 0, Math.PI * 2); ctx.fill(); }
         else boom(ctx, b[0], b[1], L.R * 1.6, C.shot);
       } else if (e.k === 'battle') { const b = P(e.t); if (anim > 0.3) boom(ctx, b[0], b[1], L.R * 1.1 * (0.6 + anim), C.danger); }
       else if (e.k === 'capture' || e.k === 'flip') { const b = P(map.dcs[e.dc].t); ring(ctx, b[0], b[1], L.R * (1.5 + 4 * anim), C.gold); }
     }
-    ctx.restore();
-    return L;
+    }
+  }
+  // the cylinder's seam (where the strip joins itself): a dashed gold line
+  function seamLine(ctx, L) {
+    ctx.save(); ctx.strokeStyle = 'rgba(226,177,90,0.55)'; ctx.lineWidth = Math.max(1, L.R * 0.15); ctx.setLineDash([L.R * 0.8, L.R * 0.6]);
+    ctx.beginPath(); ctx.moveTo(L.ox + L.unit * 0.25, L.oy); ctx.lineTo(L.ox + L.unit * 0.25, L.oy + L.uh * L.unit); ctx.stroke(); ctx.restore();
   }
   function ring(ctx, x, y, r, col) { ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 14; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
   function boom(ctx, x, y, r, col) {
@@ -327,5 +377,5 @@
     for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, rr = k % 2 ? r * 0.45 : r; ctx[k ? 'lineTo' : 'moveTo'](x + rr * Math.cos(a), y + rr * Math.sin(a)); }
     ctx.closePath(); ctx.fill(); ctx.restore();
   }
-  G.CWRender = { C, draw, regionPalette, REGION_HUES, layout, tileXY, hexPath, pick, glyph, arc, ring, boom, TEAM };
+  G.CWRender = { C, draw, regionPalette, REGION_HUES, layout, tileXY, hexPath, tileHex, pick, glyph, arc, ring, boom, TEAM, isWrap, isArch };
 })(typeof window !== 'undefined' ? window : globalThis);

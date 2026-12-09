@@ -22,7 +22,10 @@ function buildTurnsFor(buildMs = BUILD_MS, turnMs = TURN_DELAY_MS) { return Math
 // size: columns (any even number MIN_SIZE..MAX_SIZE, default 50); H: rows (default = size).
 function newWarfront(opts = {}) {
   const seed = (opts.seed ?? 1) >>> 0;
-  const map = generateMap({ kind: 'warfront', size: opts.size ?? opts.W ?? 50, H: opts.H, seed });
+  // Curved battlefields (MAP_GROWTH): opts.curv (0 flat, <1 band, 1 cylinder, 2 globe) or opts.stage (1..5, shared/topo.js STAGES).
+  const stg = opts.stage != null ? require('./topo').stageFor(0, opts.stage) : null;
+  const curv = opts.curv ?? (stg ? stg.curv : 0), size = opts.size ?? opts.W ?? (stg ? stg.size : 50);
+  const map = generateMap({ kind: 'warfront', size, H: opts.H, seed, ...(curv > 0 ? { curv, stage: stg ? stg.stage : null, f: opts.f } : {}) });
   prepareMap(map);
   const st = R.newGame(map, { seed });
   st._quietCeiling = true;
@@ -69,7 +72,7 @@ function canQueueSite(m, side, place, t, queued = []) {
     const mine = map.dcs.filter((d, i) => st.dcs[i].owner === R.SIDE_ID[side]).length + queued.filter((q) => q.place === 'dc').length;
     if (mine >= R.WF.maxDcs) return { ok: false, reason: 'at most ' + R.WF.maxDcs + ' datacenters' };
     const { dist } = require('./hex');
-    if (map.dcs.some((d) => dist(map.W, d.t, t) < R.WF.dcSpacing) || queued.some((q) => q.place === 'dc' && dist(map.W, q.t, t) < R.WF.dcSpacing)) return { ok: false, reason: 'datacenters need ' + R.WF.dcSpacing + ' hexes between them' };
+    if (map.dcs.some((d) => dist(map, d.t, t) < R.WF.dcSpacing) || queued.some((q) => q.place === 'dc' && dist(map, q.t, t) < R.WF.dcSpacing)) return { ok: false, reason: 'datacenters need ' + R.WF.dcSpacing + ' hexes between them' };
   } else if (place === 'factory') {
     const have = st.units.filter((u) => u.side === side && u.hp > 0 && R.spec(st, u).factory).length + queued.filter((q) => q.place === 'factory').length;
     if (have >= R.WF.maxFactories) return { ok: false, reason: 'at most ' + R.WF.maxFactories + ' war factories' };
@@ -117,7 +120,7 @@ function checkInvariants(m) {
     if (st.wall && map.wall && R.halfOf(map, u.t) !== u.side) v.push('crossed the closed wall ' + u.d);
   }
   for (const s of R.SIDES) {
-    const n = st.units.filter((u) => u.side === s).length; if (n > R.WF.unitCap) v.push('unit cap ' + s + ' ' + n);
+    const n = st.units.filter((u) => u.side === s).length; if (n > R.wfOf(map).unitCap) v.push('unit cap ' + s + ' ' + n);
     const built = map.dcs.filter((d) => d.home === s && d.built != null).length; if (built > R.WF.maxDcs) v.push('too many datacenters built ' + s);
     const fac = st.units.filter((u) => u.side === s && R.spec(st, u).factory).length; if (fac > R.WF.maxFactories) v.push('too many factories ' + s);
   }
