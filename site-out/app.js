@@ -23,11 +23,51 @@
   const maxZoom = () => Math.max(8, Math.min(40, rep ? rep.map.W / 3 : 8));
   function clampView() {
     view.z = Math.max(1, Math.min(maxZoom(), view.z));
-    view.px = Math.max(cv.width * 0.25 - cv.width * view.z, Math.min(cv.width * 0.75, view.px));
+    if (rep && R.isWrap(rep.map)) { const w = R.layout(rep.map, mapRect()).wrapW * view.z; if (w > 0) { while (view.px > 0) view.px -= w; while (view.px < -w) view.px += w; } } // cylinder: sideways pan wraps around
+    else view.px = Math.max(cv.width * 0.25 - cv.width * view.z, Math.min(cv.width * 0.75, view.px));
     view.py = Math.max(cv.height * 0.25 - cv.height * view.z, Math.min(cv.height * 0.75, view.py));
   }
   const touchView = () => { gestureUntil = performance.now() + 170; dirty = true; };
-  function resetView() { view.z = 1; view.px = 0; view.py = 0; touchView(); updateTip(); }
+  function resetView() { view.z = 1; view.px = 0; view.py = 0; if (globe) globe.reset(); touchView(); updateTip(); }
+  // ---- globe view (MAP_GROWTH stages 4-5): a WebGL canvas over the 2D one; drag rotates, pinch / wheel zooms, tap pins a cell ----
+  const glcv = $('gl'); let globe = null;
+  const isGlobe = () => !!(rep && rep.map && rep.map.topo && rep.map.topo.shape === 'sphere' && globe);
+  function setupGlobe() {
+    const want = !!(rep && rep.map && rep.map.topo && rep.map.topo.shape === 'sphere');
+    if (want && !globe && window.CWGlobe) { try { globe = window.CWGlobe.create(glcv); } catch (e) { globe = null; } }
+    const on = want && !!globe; glcv.classList.toggle('hidden', !on); cv.classList.toggle('hidden', on);
+    $('board').classList.toggle('globe', on);
+    const hint = document.querySelector('.board .hint');
+    if (hint) hint.textContent = on ? 'Drag to rotate the globe · pinch or scroll to zoom · tap a cell for details' : rep && R.isWrap(rep.map) ? 'Drag sideways to go around the cylinder · pinch or scroll to zoom · tap anything for details' : 'Scroll or pinch to zoom · drag to pan · hover or tap anything for details';
+    const b = $('stage'), tp = rep && rep.map && rep.map.topo;
+    if (!b) return;
+    if (!tp) { b.classList.add('hidden'); return; }
+    const S = (window.CWTopo && window.CWTopo.STAGES) || [], st = S.find((x) => x.stage === tp.stage);
+    const cells = tp.shape === 'sphere' ? (10 * tp.f * tp.f + 2) : tp.W * tp.H;
+    b.textContent = (tp.stage ? 'Stage ' + tp.stage + '/' + S.length + ' · ' : '') + (st ? st.label : tp.shape) + ' · ' + (tp.shape === 'sphere' ? cells.toLocaleString() + ' cells' : tp.W + '×' + tp.H) + ' · curvature ' + tp.curv;
+    b.classList.remove('hidden');
+    if (want && !globe) b.textContent += ' · (this device has no WebGL: globe view unavailable)';
+  }
+  const glToCv = (x, y) => [x * cv.width / Math.max(1, glcv.width), y * cv.height / Math.max(1, glcv.height)];
+  { const gp = new Map(); let gdrag = null, gpinch = null;
+    const toGl = (e) => { const r = glcv.getBoundingClientRect(); return [(e.clientX - r.left) * (glcv.width / r.width), (e.clientY - r.top) * (glcv.height / r.height)]; };
+    glcv.addEventListener('pointerdown', (e) => { glcv.setPointerCapture(e.pointerId); const [x, y] = toGl(e); gp.set(e.pointerId, { x, y }); if (gp.size === 1) gdrag = { x0: e.clientX, y0: e.clientY, moved: false }; else if (gp.size === 2) { const [a, b] = [...gp.values()]; gpinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; if (gdrag) gdrag.moved = true; } });
+    glcv.addEventListener('pointermove', (e) => {
+      const [x, y] = toGl(e), p = gp.get(e.pointerId);
+      if (p && globe) {
+        const dx = x - p.x, dy = y - p.y; p.x = x; p.y = y;
+        if (gp.size >= 2 && gpinch) { const [a, b] = [...gp.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1; globe.zoom(d / gpinch.d); gpinch.d = d; dirty = true; }
+        else if (gdrag) { if (!gdrag.moved && Math.hypot(e.clientX - gdrag.x0, e.clientY - gdrag.y0) > 5) gdrag.moved = true; if (gdrag.moved) { globe.rotate(dx, dy); hoverT = -1; updateTip(); dirty = true; } }
+      } else if (e.pointerType === 'mouse' && globe) { const t = globe.pick(x, y); if (t !== hoverT) { hoverT = t; const c = glToCv(x, y); updateTip(c[0], c[1]); } }
+    });
+    const gend = (e) => {
+      if (!gp.has(e.pointerId)) return; gp.delete(e.pointerId);
+      if (!gp.size && gdrag && !gdrag.moved && e.type === 'pointerup' && globe) { const [x, y] = toGl(e), t = globe.pick(x, y); if (t < 0 || t === pinT) { pinT = -1; hlPin = null; } else { pinT = t; hlPin = null; } hoverT = e.pointerType === 'mouse' ? t : -1; const c = glToCv(x, y); updateTip(c[0], c[1]); }
+      if (gp.size < 2) gpinch = null; if (!gp.size) gdrag = null; else gdrag = { x0: 0, y0: 0, moved: true };
+    };
+    glcv.addEventListener('pointerup', gend); glcv.addEventListener('pointercancel', gend);
+    glcv.addEventListener('wheel', (e) => { e.preventDefault(); if (!globe) return; const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; globe.zoom(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0016))); dirty = true; }, { passive: false });
+  }
   function zoomAt(cx, cy, k) { const nz = Math.max(1, Math.min(maxZoom(), view.z * k)), k2 = nz / view.z; view.px = cx - (cx - view.px) * k2; view.py = cy - (cy - view.py) * k2; view.z = nz; clampView(); touchView(); }
   const toCanvas = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * (cv.width / r.width), (e.clientY - r.top) * (cv.height / r.height)]; };
   const toWorld = (cx, cy) => [(cx - view.px) / view.z, (cy - view.py) / view.z];
@@ -69,9 +109,10 @@
     const t = pinT >= 0 ? pinT : hoverT;
     if (cx != null) tipAt = [cx, cy];
     if (!rep || t < 0 || !rep.frames[fi]) { tip.classList.add('hidden'); tipKey = ''; return; }
-    const key = fi + ':' + t + ':' + (pinT >= 0 ? 1 : 0);
-    if (key !== tipKey) { const d = I.describeTile(rep, fi, t); if (!d) { tip.classList.add('hidden'); return; } buildTip(d); tipKey = key; tip.classList.remove('hidden'); }
-    if (pinT >= 0) { const L = R.layout(rep.map, mapRect()), p = R.tileXY(rep.map, L, pinT), s = toScreen(p[0], p[1]); placeTip(s[0], s[1]); } else placeTip(tipAt[0], tipAt[1]);
+    const key = fi + ':' + t + ':' + (pinT >= 0 ? 1 : 0) + ':' + F.trapView;
+    if (key !== tipKey) { const d = I.describeTile(rep, fi, t, { trapView: F.trapView }); if (!d) { tip.classList.add('hidden'); return; } buildTip(d); tipKey = key; tip.classList.remove('hidden'); }
+    if (pinT >= 0 && isGlobe()) { const p = globe.project(pinT); if (p) { const c = glToCv(p[0], p[1]); placeTip(c[0], c[1]); } else placeTip(tipAt[0], tipAt[1]); }
+    else if (pinT >= 0) { const L = R.layout(rep.map, mapRect()), p = R.tileXY(rep.map, L, pinT), s = toScreen(p[0], p[1]); placeTip(s[0], s[1]); } else placeTip(tipAt[0], tipAt[1]);
     dirty = true;
   }
 
@@ -117,11 +158,11 @@
     zoomAt(cx, cy, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0016))); hoverT = tileAt(cx, cy); updateTip(cx, cy);
   }, { passive: false });
   cv.addEventListener('dblclick', (e) => { const [cx, cy] = toCanvas(e); zoomAt(cx, cy, 2); });
-  $('zin').onclick = () => zoomAt(cv.width / 2, cv.height / 2, 1.5);
-  $('zout').onclick = () => zoomAt(cv.width / 2, cv.height / 2, 1 / 1.5);
+  $('zin').onclick = () => { if (isGlobe()) { globe.zoom(1.5); dirty = true; } else zoomAt(cv.width / 2, cv.height / 2, 1.5); };
+  $('zout').onclick = () => { if (isGlobe()) { globe.zoom(1 / 1.5); dirty = true; } else zoomAt(cv.width / 2, cv.height / 2, 1 / 1.5); };
   $('zreset').onclick = resetView;
   function focusTiles(tiles) { // centre the map on log-entry tiles (keeps the zoom level)
-    if (!rep || !tiles.length) return; const L = R.layout(rep.map, mapRect());
+    if (!rep || !tiles.length) return; if (isGlobe()) { globe.face(tiles[0]); dirty = true; return; } const L = R.layout(rep.map, mapRect());
     let sx = 0, sy = 0; for (const t of tiles) { const p = R.tileXY(rep.map, L, t); sx += p[0]; sy += p[1]; } sx /= tiles.length; sy /= tiles.length;
     if (view.z > 1.05) { view.px = cv.width / 2 - sx * view.z; view.py = cv.height / 2 - sy * view.z; clampView(); touchView(); }
   }
@@ -131,14 +172,14 @@
   function fresh(mode, redDoc, blueDoc) {
     fi = 0; anim = 0; pinT = -1; hoverT = -1; hlHover = hlPin = null; updateTip(); $('mode').textContent = mode; $('redDoc').textContent = redDoc; $('blueDoc').textContent = blueDoc; log.rep = null; log.dirty = true; dirty = true;
   }
-  function setRep(r, mode, keepView) { rep = r; scene = null; fresh(mode, r.meta && r.meta.red ? '· ' + r.meta.red : '', r.meta && r.meta.blue ? '· ' + r.meta.blue : ''); if (!keepView) resetView(); updateHud(); }
-  function setScene(s, mode) { scene = s; rep = null; fresh(mode, '', ''); resetView(); updateHud(); }
+  function setRep(r, mode, keepView) { rep = r; scene = null; setupGlobe(); fresh(mode, r.meta && r.meta.red ? '· ' + r.meta.red : '', r.meta && r.meta.blue ? '· ' + r.meta.blue : ''); if (!keepView) resetView(); updateHud(); }
+  function setScene(s, mode) { scene = s; rep = null; setupGlobe(); fresh(mode, '', ''); resetView(); updateHud(); }
 
   // ---- action log (scrollable, filterable, hover/tap highlights) ----
   const LOGMAX = 1500, ul = $('log');
   const log = { rep: null, upTo: -1, dirty: true, stick: true, holdUntil: 0 };
-  let F = { side: 'all', types: {} };
-  try { const j = JSON.parse(store.get('cw.logFilter', '{}')); if (j && typeof j === 'object') { if (['all', 'red', 'blue'].includes(j.side)) F.side = j.side; if (j.types && typeof j.types === 'object') for (const t of I.TYPES) if (j.types[t.id] === false) F.types[t.id] = false; } } catch (e) { /* ignore bad saved filter */ }
+  let F = { side: 'all', types: {}, trapView: 'hidden' }; // trapView: whose trap intel to show ('hidden' = spectator: only revealed traps)
+  try { const j = JSON.parse(store.get('cw.logFilter', '{}')); if (j && typeof j === 'object') { if (['all', 'red', 'blue'].includes(j.side)) F.side = j.side; if (['hidden', 'red', 'blue'].includes(j.trapView)) F.trapView = j.trapView; if (j.types && typeof j.types === 'object') for (const t of I.TYPES) if (j.types[t.id] === false) F.types[t.id] = false; } } catch (e) { /* ignore bad saved filter */ }
   const sceneCache = new Map();
   function entriesFor(k) {
     if (rep) return I.actionsFor(rep, k);
@@ -187,6 +228,7 @@
   function buildFilters() {
     const side = $('fSide'), types = $('fTypes'); side.textContent = types.textContent = '';
     for (const s of ['all', 'red', 'blue']) { const b = el('button', 'chip ' + s, s === 'all' ? 'All' : s.toUpperCase()); b.setAttribute('aria-pressed', String(F.side === s)); b.onclick = () => { F.side = s; saveF(); }; side.appendChild(b); }
+    const traps = $('fTraps'); if (traps) { traps.textContent = ''; for (const [v, lbl] of [['hidden', 'Traps: hidden'], ['red', 'RED intel'], ['blue', 'BLUE intel']]) { const b = el('button', 'chip ' + (v === 'hidden' ? '' : v), lbl); b.title = v === 'hidden' ? 'Spectator view: minefields appear once they are triggered' : 'Show the traps ' + v.toUpperCase() + ' has laid (only ' + v.toUpperCase() + ' knows where they are)'; b.setAttribute('aria-pressed', String(F.trapView === v)); b.onclick = () => { F.trapView = v; tipKey = ''; saveF(); updateTip(); dirty = true; }; traps.appendChild(b); } }
     for (const t of I.TYPES) { const b = el('button', 'chip', t.label); b.setAttribute('aria-pressed', String(F.types[t.id] !== false)); b.onclick = () => { F.types[t.id] = F.types[t.id] === false ? true : false; saveF(); }; types.appendChild(b); }
   }
   function saveF() { store.set('cw.logFilter', JSON.stringify(F)); buildFilters(); log.dirty = true; syncLog(); }
@@ -200,7 +242,7 @@
     if (rep && rep.frames[fi]) {
       const f = rep.frames[fi], s = f.stats; $('turn').textContent = 'T' + f.turn;
       $('redDc').textContent = s.red.dcs; $('blueDc').textContent = s.blue.dcs;
-      const row = (x) => 'land ' + pct(x.terr) + ' · bots ' + x.bots + '\nunits ' + x.units + ' · ₵' + Math.round(x.credits * 10) / 10 + ' · 🚀' + x.missiles + (x.disrupted ? ' · ⚠ disrupted' : '');
+      const row = (x) => 'land ' + pct(x.terr) + ' · bots ' + x.bots + '\nunits ' + x.units + ' · ₵' + Math.round(x.credits * 10) / 10 + ' · 🚀' + x.missiles + (x.forts != null ? ' · 🧱' + x.forts : '') + (x.disrupted ? ' · ⚠ disrupted' : '');
       $('redRow').textContent = row(s.red); $('blueRow').textContent = row(s.blue);
       $('terrRed').style.width = pct(s.red.terr); $('terrBlue').style.width = pct(s.blue.terr);
       if (f.winner) setBanner(f.winner === 'draw' ? 'DRAW' : f.winner.toUpperCase() + ' WINS', f.reason + ' · turn ' + f.turn, f.winner === 'red' ? 'var(--red)' : f.winner === 'blue' ? 'var(--blue)' : 'var(--gold)');
@@ -279,7 +321,10 @@
     if (dirty) {
       dirty = false; const d = dpr(), rect = { x: 8 * d, y: 8 * d, w: cv.width - 16 * d, h: cv.height - 16 * d };
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#071018'; ctx.fillRect(0, 0, cv.width, cv.height);
-      if (rep && rep.frames[fi]) { const L = R.draw(ctx, rep, fi, rect, Math.min(1, anim), { labels: cv.width > 900 || view.z > 2, view, cw: cv.width, ch: cv.height, settled }); drawHighlights(L); }
+      if (rep && rep.frames[fi] && isGlobe()) { // globe: highlights are tinted cells and rings drawn by the globe itself
+        const hl = [hoverT >= 0 && pinT < 0 ? hoverT : -1, pinT].filter((t) => t >= 0), lh = hlHover || hlPin;
+        globe.draw(rep, fi, Math.min(1, anim), { highlight: hl, rings: lh ? lh.tiles : [], trapView: F.trapView });
+      } else if (rep && rep.frames[fi]) { const L = R.draw(ctx, rep, fi, rect, Math.min(1, anim), { labels: cv.width > 900 || view.z > 2, view, cw: cv.width, ch: cv.height, settled, trapView: F.trapView }); drawHighlights(L); }
       else if (scene) { ctx.save(); ctx.translate(view.px, view.py); ctx.scale(view.z, view.z); RG.draw(ctx, scene, fi, { x: 0, y: 0, w: cv.width, h: cv.height }, Math.min(1, anim), clock); ctx.restore(); }
       else { ctx.fillStyle = '#8BA3B8'; ctx.font = (16 * d) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Waiting for a match…', cv.width / 2, cv.height / 2); }
     }
@@ -325,6 +370,41 @@
     while (pending.length) { const m = pending[0]; if (m.type === 'hello' && n > 0) break; pending.shift(); applyMsg(m); n++; }
     updateLive();
   }
+  // ---- per-machine compute readout (live show only; textContent only, numbers come from the engine) ----
+  function renderCompute(c) {
+    const box = $('compute'); if (!box || !c || typeof c !== 'object') return;
+    const rows = ['red', 'blue'].map((s) => Object.assign({ side: s }, c[s])).filter((r) => r && r.name).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    if (!rows.length) return; box.classList.remove('hidden');
+    while (box.children.length < rows.length) { const d = document.createElement('div'), n = document.createElement('b'), v = document.createElement('span'); d.className = 'crow'; d.appendChild(n); d.appendChild(v); box.appendChild(d); }
+    const pct = (x) => (x == null ? '–' : x + '%');
+    rows.forEach((r, i) => {
+      const d = box.children[i]; d.className = 'crow ' + (r.side === 'red' ? 'red' : 'blue');
+      d.children[0].textContent = String(r.name).slice(0, 12) + ' ' + (r.side === 'red' ? 'RED' : 'BLUE');
+      const parts = ['CPU ' + pct(r.cpu), 'GPU ' + pct(r.gpu), 'RAM ' + pct(r.ram)];
+      if (r.depth) parts.push('search depth ' + r.depth + ' × width ' + (r.width || '–') + (r.workers ? ' on ' + r.workers + ' threads' : '') + (r.replies > 1 ? ' × ' + r.replies + ' replies' : ''));
+      if (r.ms != null) parts.push(r.ms + (r.budget ? '/' + r.budget : '') + ' ms');
+      if (r.model) parts.push(String(r.model) + (r.llm ? ' ' + r.llm : ''));
+      if (r.lateTurns) parts.push(r.lateTurns + ' late turn' + (r.lateTurns === 1 ? '' : 's'));
+      d.children[1].textContent = parts.join(' · ');
+    });
+  }
+  // ---- king-of-the-hill panel (round, champion vs challenger, series, bracket history). Every string goes in via textContent. ----
+  function renderShow(sh) {
+    const box = $('show'); if (!box || !sh || typeof sh !== 'object' || sh.format !== 'koth') return;
+    const T = (x, n) => String(x == null ? '' : x).slice(0, n || 24), num = (x) => (Number.isFinite(+x) ? +x : 0);
+    box.classList.remove('hidden'); while (box.firstChild) box.removeChild(box.firstChild);
+    const line = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; box.appendChild(d); return d; };
+    const pair = Array.isArray(sh.pair) ? sh.pair : null, ser = sh.series || {};
+    line('shead', 'KING OF THE HILL · ROUND ' + num(sh.round) + (pair ? ' · GAME ' + num(sh.game) + ' · first to ' + num(sh.winsToTake) + ' wins' : ''));
+    if (pair) {
+      line('sfight', T(pair[0]) + '  ' + num(ser[pair[0]]) + ' – ' + num(ser[pair[1]]) + '  ' + T(pair[1]));
+      line('sline', (sh.champion ? 'Defending champion: ' + T(sh.champion) : 'Opening round: winner becomes champion') + (sh.fighters ? ' · sitting out: ' + (sh.fighters.filter((f) => !pair.includes(f)).map((f) => T(f)).join(', ') || 'nobody') : ''));
+    } else {
+      line('sfight', 'Waiting for a challenger…');
+      line('sline', 'Champion: ' + (sh.champion ? T(sh.champion) : 'none yet') + ' · online: ' + (sh.fighters || []).filter((f) => sh.online && sh.online[f]).map((f) => T(f)).join(', '));
+    }
+    (Array.isArray(sh.history) ? sh.history.slice(-5) : []).forEach((h) => line('shist', 'R' + num(h.round) + ' · ' + T(h.a) + ' ' + T(h.score, 28) + ' ' + T(h.b) + (h.winner ? ' → ' + T(h.winner) : '')));
+  }
   function connectLive() {
     closeLive();
     const url = CFG.engineWs || ('ws://' + location.hostname + ':' + (CFG.enginePort || 8080) + '/ws');
@@ -332,6 +412,9 @@
     ws.onmessage = (m) => {
       let msg; try { msg = JSON.parse(m.data); } catch (e) { return; }
       if (!msg || typeof msg.type !== 'string') return;
+      if (msg.type === 'compute') { renderCompute(msg.compute); return; }
+      if (msg.type === 'show') { renderShow(msg.show); return; }
+      if (msg.type === 'hello' && msg.meta && msg.meta.show) renderShow(msg.meta.show);
       const behind = rep && rep.live && !(fi >= rep.frames.length - 1 && anim >= 1);
       const newMatch = msg.type === 'hello' && rep && rep.live && !sameMatch(rep.meta, msg.meta);
       if (pending.length || (newMatch && (behind || !rep.ended))) {
@@ -353,10 +436,23 @@
     try {
       const res = await fetch('/api/score', { cache: 'no-store' }); if (!res.ok) return;
       const s = await res.json();
-      setSeries('seriesRed', s.redWins); setSeries('seriesBlue', s.blueWins); setSeries('seriesMatches', s.matches);
+      if (s.duel && s.duel.length >= 2 && s.byName) { // two-machine show: the scoreboard counts commanders by name, not by colour (colours swap every match)
+        const cols = document.querySelectorAll('#series .series-col');
+        cols[0].className = 'series-col duel1'; cols[2].className = 'series-col duel2';
+        $('seriesRedName').textContent = s.duel[0].toUpperCase(); $('seriesBlueName').textContent = s.duel[1].toUpperCase();
+        $('series').title = 'Wins by commander across every finished match (colours swap each game)';
+        setSeries('seriesRed', s.byName[s.duel[0]] || 0); setSeries('seriesBlue', s.byName[s.duel[1]] || 0);
+        s.duel.slice(2, 5).forEach((n, i) => { // a third (or more) fighter gets its own column
+          const id = 'seriesX' + i; let b = $(id);
+          if (!b) { const col = document.createElement('div'), nm = document.createElement('span'), v = document.createElement('b'), sub = document.createElement('span'); col.className = 'series-col duel3'; nm.className = 'series-name'; nm.id = id + 'Name'; v.id = id; sub.className = 'series-sub'; sub.textContent = 'wins'; col.appendChild(nm); col.appendChild(v); col.appendChild(sub); $('series').appendChild(col); b = v; }
+          $(id + 'Name').textContent = String(n).slice(0, 14).toUpperCase(); setSeries(id, s.byName[n] || 0);
+        });
+      } else setSeries('seriesRed', s.redWins), setSeries('seriesBlue', s.blueWins);
+      setSeries('seriesMatches', s.matches);
       if ($('seriesSub')) $('seriesSub').textContent = s.draws ? 'matches · ' + s.draws + ' draw' + (s.draws === 1 ? '' : 's') : 'matches';
     } catch (e) { /* viewer restarting: keep last numbers */ }
   }
+  if (CFG.title && $('subtitle')) $('subtitle').textContent = CFG.title;
   if (CFG.live) { setInterval(refreshScore, 5000); refreshScore(); }
   (async function boot() {
     const q = new URLSearchParams(location.search);
@@ -368,7 +464,7 @@
       if (!o) { o = opt(u, 'replay · ' + u.split('/').pop()); sel.appendChild(o); }
       sel.value = u;
     };
-    if (q.get('replay') && safe(q.get('replay'))) { showInSel(q.get('replay')); loadUrl(q.get('replay')); }
+    if (q.get('replay') && safe(q.get('replay'))) { showInSel(q.get('replay')); await loadUrl(q.get('replay')); const t = parseInt(q.get('t'), 10); if (t > 0 && rep) { fi = Math.min(t, count() - 1); anim = 1; playing = false; $('play').textContent = '▶'; log.dirty = true; dirty = true; updateHud(); } }
     else if (q.get('range') && safe(q.get('range'))) { showInSel(q.get('range')); loadUrl(q.get('range')); }
     else if (CFG.live) connectLive();
     else if (idx && idx.matches.length) { $('matchSel').value = idx.matches[0].file; loadUrl(idx.matches[0].file); }

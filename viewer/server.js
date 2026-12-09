@@ -14,7 +14,7 @@ const ENGINE_SPECTATOR = process.env.ENGINE_SPECTATOR === '1';
 const specHeaders = (h = {}) => { if (!ENGINE_SPECTATOR) return h; const o = { ...h }; for (const k of Object.keys(o)) if (/^(x-cw-commander-token|authorization)$/i.test(k)) delete o[k]; o['x-cw-spectator'] = '1'; return o; };
 let lastEngineScore = null;
 const fetchJson = async (url) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 4000); try { return await (await fetch(url, { signal: c.signal, headers: specHeaders() })).json(); } finally { clearTimeout(t); } };
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jsonl': 'application/x-ndjson', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jsonl': 'application/x-ndjson', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png' };
 function feeds() {
   const out = [];
   for (const dir of ['', 'bloch']) {
