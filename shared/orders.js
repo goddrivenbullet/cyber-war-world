@@ -5,11 +5,13 @@
 //   moves:   [{ id: <unit id>, to: <tile index>, strike?: <tile index> }],   // strike = drone target
 //   cyber:   [{ op: 'hack'|'harden'|'disrupt'|'recon', dc?: <datacenter index>, bots: <int >= 0> }],
 //   strikes: [{ t: <tile index> }],                                          // missile strikes (stockpile)
-//   builds:  [{ design: <design id in your library, e.g. 'armor' or 'x3'>, dc: <i> } | { type: <same>, dc } | { upgrade: 'ids'|'firewall', dc: <i> }]
+//   builds:  [{ design: <design id in your library, e.g. 'armor' or 'x3'>, dc: <i> } | { type: <same>, dc } | { upgrade: 'ids'|'firewall', dc: <i> }
+//             | { fort: 'wall'|'tanktrap'|'mines'|'gunnest'|'sam'|'bunker'|'radar', t: <tile> }]   // FORTIFY matches only
 //   research:[{ spec: <design spec, see docs-dev/PHYSICS.md>, parent?: <design id> }]   // at most one per turn
 // }
 const { SIDE_ID } = require('./rules');
 const DZ = require('./designs');
+const FX = require('./fortify');
 const CYBER_OPS = ['hack', 'harden', 'disrupt', 'recon'];
 const isInt = (v) => Number.isInteger(v);
 
@@ -55,6 +57,12 @@ function validateOrders(raw, st, map, side) {
       if (!map.wall) { errors.push('build: placement only in warfront mode'); continue; }
       if (!tileOk(b.t) || st.owner[b.t] !== own) { errors.push(`build: cannot place on tile ${b.t}`); continue; }
       out.builds.push({ place: b.place, t: b.t }); continue;
+    }
+    if (b && b.fort != null) { // fortification on your own half / territory (shared/fortify.js; the rules re-check everything)
+      if (!st.fortify) { errors.push('build: fortifications are off for this match'); continue; }
+      if (!FX.KINDS[b.fort]) { errors.push(`build: unknown structure ${b.fort}`); continue; }
+      if (!tileOk(b.t) || st.owner[b.t] !== own) { errors.push(`build: cannot fortify tile ${b.t}`); continue; }
+      out.builds.push({ fort: b.fort, t: b.t }); continue;
     }
     if (b && b.factory != null) { // production at one of your war factories
       const f = isInt(b.factory) && st.units.find((u) => u.id === b.factory && u.side === side && u.type === 'factory');

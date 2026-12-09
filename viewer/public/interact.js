@@ -5,7 +5,7 @@
   'use strict';
   const TYPES = [
     { id: 'move', label: 'Moves' }, { id: 'attack', label: 'Attacks' }, { id: 'cyber', label: 'Cyber' }, { id: 'capture', label: 'Captures' },
-    { id: 'build', label: 'Builds' }, { id: 'rd', label: 'R&D' }, { id: 'other', label: 'Other' },
+    { id: 'build', label: 'Builds' }, { id: 'fort', label: 'Fortify' }, { id: 'rd', label: 'R&D' }, { id: 'other', label: 'Other' },
   ];
   const TERRAIN = { p: 'Plains', f: 'Forest', m: 'Mountains', d: 'Desert', u: 'Urban', '.': 'Open sea / void' };
   const SIDE = [null, 'red', 'blue'];
@@ -14,6 +14,9 @@
   const xy = (map, t) => (t == null || t < 0 ? '?' : (t % map.W) + ',' + ((t / map.W) | 0));
   const hexKm = (map) => map.hexKm || (map.kind === 'planet' ? 40075 / map.W : 4500 / map.W);
   const UNITS = () => (G.CW_UNITS || {});
+  const FORTS = () => (G.CW_FORTS || {}); // structure stat table (viewer/public/forts.js, generated from shared/fortify.js)
+  const fortName = (k) => (FORTS()[k] && FORTS()[k].name) || k;
+  const other = (s) => (s === 'red' ? 'BLUE' : 'RED');
 
   // ---- designs: base roster (CW_UNITS) + designs the AIs invent during the match ('design' events) ----
   const regs = new WeakMap();
@@ -91,16 +94,24 @@
       else if (e.k === 'design') add(S, 'rd', SD + ' R&D: fields ' + e.name + ' (' + e.role + ', ' + num(e.t / 1000) + ' t, ' + num(e.kmh) + ' km/h, atk ' + num(e.atk) + ', HP ' + num(e.hp) + ', cost ' + num(e.cost) + ')');
       else if (e.k === 'collapse') add('', 'other', dcName(e.dc) + ' collapses outside the safe zone', { tiles: [dcTile(e.dc)], dcs: [e.dc] });
       else if (e.k === 'wallopen') add('', 'other', 'THE WALL IS DOWN: war begins');
+      // fortifications. secret = only that side may see the entry (an unrevealed trap) unless the viewer shows that side's intel
+      else if (e.k === 'fort') add(S, 'fort', SD + ' starts a ' + fortName(e.kind) + ' at ' + xy(map, e.t), { tiles: [e.t], secret: e.hidden ? S : null, fort: e.kind });
+      else if (e.k === 'fortready') add(S, 'fort', SD + ' ' + fortName(e.kind) + ' at ' + xy(map, e.t) + ' is ready', { tiles: [e.t], secret: e.hidden ? S : null, fort: e.kind });
+      else if (e.k === 'fortdown') add(S, 'fort', SD + ' destroys ' + up(e.owner) + ' ' + fortName(e.kind) + ' at ' + xy(map, e.t), { tiles: [e.t], fort: e.kind });
+      else if (e.k === 'breach') add(S, 'fort', SD + ' forces breach ' + other(S) + ' ' + fortName(e.kind) + ' at ' + xy(map, e.t), { tiles: [e.from, e.t], arrow: [e.from, e.t], fort: e.kind });
+      else if (e.k === 'trap') { const v = pi ? pi.byId.get(e.victim) : null; add(S, 'fort', SD + ' ' + fortName(e.kind) + ' at ' + xy(map, e.t) + (e.kind === 'mines' ? ' hits ' : ' stops ') + (v ? label(rep, v) : other(S) + ' troops') + (e.first ? ' (trap revealed)' : ''), { tiles: [e.t], ids: v ? [v.id] : [], targets: v ? [v.id] : [], fort: e.kind }); }
+      else if (e.k === 'intercept') add(S, 'fort', SD + ' SAM site at ' + xy(map, e.from) + (e.ok ? ' intercepts ' : ' fires at, misses ') + (e.what === 'missile' ? 'a ' + other(S) + ' missile' : other(S) + ' aircraft') + ' over ' + xy(map, e.t), { tiles: [e.from, e.t], arrow: [e.from, e.t], fort: 'sam' });
+      else if (e.k === 'fortfire') { const d = unitsNear(e.t, S === 'red' ? 'blue' : 'red'); add(S, 'fort', SD + ' ' + fortName(e.kind) + ' at ' + xy(map, e.from) + ' fires on ' + (d.length ? list(rep, d, 1) : 'the enemy') + ' at ' + xy(map, e.t), { tiles: [e.from, e.t], arrow: [e.from, e.t], ids: d.map((u) => u.id), targets: d.map((u) => u.id), fort: e.kind }); }
     }
     const covered = new Set(); for (const e of out) if (e.type === 'attack') for (const id of e.targets) covered.add(id);
     if (pi) for (const [id, p] of pi.byId) if (!ci.byId.has(id) && !covered.has(id)) add(SIDE[p.side], 'attack', label(rep, p) + ' lost at ' + xy(map, p.t), { tiles: [p.t], ids: [id], targets: [id] });
     c.set(k, out); return out;
   }
-  const passes = (entry, f) => (f.side === 'all' || entry.side === f.side || (entry.side === '' && f.side === 'all')) && f.types[entry.type] !== false;
+  const passes = (entry, f) => (f.side === 'all' || entry.side === f.side || (entry.side === '' && f.side === 'all')) && f.types[entry.type] !== false && (!entry.secret || f.trapView === entry.secret);
 
   // ---- tooltips ----
   function involving(rep, fi, pred) { return actionsFor(rep, fi).filter(pred); }
-  function describeTile(rep, fi, t) {
+  function describeTile(rep, fi, t, opts) {
     const map = rep.map, f = rep.frames[fi]; if (!f || t < 0) return null;
     const hk = hexKm(map), o = +f.owner[t] || 0, ter = map.terrain[t], q = t % map.W;
     const hex = { coord: xy(map, t), terrain: TERRAIN[ter] || ter, region: map.region[t] >= 0 && map.regionNames ? map.regionNames[map.region[t]] : null,
@@ -111,6 +122,22 @@
       const did = involving(rep, fi, (e) => e.dcs.includes(i)).map((e) => e.text);
       items.push({ kind: 'dc', side: ow ? SIDE[ow] : 'neutral', title: d.name, sub: 'Datacenter', rows: [['Firewall', num(fw) + ' / ' + num(fwMax)], ['IDS', String(ids)], ['Status', black ? 'blacked out' : 'online']].concat(d.home ? [['Home side', d.home]] : []), did, tiles: [t], dcs: [i] });
     });
+    const trapView = (opts && opts.trapView) || 'hidden', FS = FORTS();
+    for (const row of f.forts || []) { // [id, sideId, kind, tile, hp, buildLeft, revealed]
+      if (row[3] !== t) continue; const [fid, sid, kind, , hp, left, rev] = row, K = FS[kind] || { name: kind }, side = SIDE[sid];
+      if (K.hidden && !rev && trapView !== side) continue; // an unrevealed trap: only its owner's view shows it
+      const rows = [['Structure', K.name + (K.hidden ? (rev ? ' · revealed trap' : ' · hidden trap') : '')], ['HP', num(hp) + (K.hp ? ' / ' + num(K.hp) : '')],
+        ['Status', left > 0 ? 'under construction (' + left + ' turn' + (left > 1 ? 's' : '') + ' left)' : 'ready'], ['Cost', K.cost != null ? num(K.cost) + ' credits · build ' + K.build + ' turn' + (K.build > 1 ? 's' : '') : '?']];
+      if (K.atk) rows.push(['Attack', num(K.atk, 2) + ' · range ' + K.range + ' hex · pen ' + K.pen + ' mm']);
+      if (K.samRange) rows.push(['Air defence', K.shots + ' shots/turn · ' + Math.round(K.pk * 100) + '% intercept · ' + K.samRange + ' hex umbrella']);
+      if (K.sight) rows.push(['Sensor', K.sight + ' hex sight · cues SAMs +' + Math.round((K.samBonus || 0) * 100) + '%']);
+      if (K.dmg && K.trap) rows.push(['Trap', num(K.dmg) + ' damage · ' + K.charges + ' charges']);
+      if (K.cover) rows.push(['Cover', 'own unit here takes ' + Math.round(100 / K.cover) + '% damage']);
+      if (K.prot != null) rows.push(['Armour', K.prot + ' mm RHA']);
+      if (K.about) rows.push(['Effect', K.about]);
+      const did = involving(rep, fi, (e) => e.type === 'fort' && e.tiles.includes(t) && (!e.secret || e.secret === trapView)).map((e) => e.text);
+      items.push({ kind: 'fort', side, title: K.name + ' #' + fid, sub: 'Structure', rows, did, tiles: [t], ids: [], hp: K.hp ? hp / K.hp : null });
+    }
     const here = index(f).byTile.get(t) || [];
     const supply = (u) => (u.side === o ? 'in own territory (supplied)' : o === 0 ? 'neutral ground (supply uncertain)' : 'enemy territory (likely cut off)') + (f.stats && f.stats[SIDE[u.side]] && f.stats[SIDE[u.side]].disrupted ? ', comms DISRUPTED' : '');
     for (const u of here) {

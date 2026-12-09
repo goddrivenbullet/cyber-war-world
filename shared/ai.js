@@ -8,6 +8,7 @@ const { dist, within } = require('./hex');
 const DZ = require('./designs');
 const P = require('./physics');
 const { zetaRng } = require('./zeta');
+const FA = require('./fortai'); // FORTIFY: where and what to build on our own half
 
 // Doctrines tuned with tools/balance.js (heuristics only): every pairing lands ~40-60% with
 // colours swapped. Differences are trade-offs, not strict upgrades.
@@ -117,7 +118,8 @@ function planOrders(st, map, side, doc, macro) {
     const move = S.orbital ? 0 : Math.floor(S.kmPerDay / hk);
     const range = S.air ? 1 + Math.floor(S.weaponKm / hk) : S.orbital ? Math.floor(Math.min(S.sensorKm, 2500) / hk) : Math.floor(S.weaponKm / hk);
     if (S.ground) { // ground artillery: add a strike to its existing order when something is in range
-      if (range >= 1 && S.atk > 0) { const e = enemiesNear(u.t, range).sort((a, b) => a.hp - b.hp || a.id - b.id)[0]; const mv = orders.moves.find((m) => m.id === u.id); if (e && mv && dist(map.W, u.t, e.t) > 1) { mv.strike = e.t; mv.to = u.t; } }
+      if (range >= 1 && S.atk > 0) { const e = enemiesNear(u.t, range).sort((a, b) => a.hp - b.hp || a.id - b.id)[0]; const mv = orders.moves.find((m) => m.id === u.id); if (e && mv && dist(map.W, u.t, e.t) > 1) { mv.strike = e.t; mv.to = u.t; }
+        else if (!e && mv && st.fortify && range >= 2) { const f = FA.strikeTarget(st, map, side, u.t, range); if (f) { mv.strike = f.t; mv.to = u.t; } } } // shell enemy structures in range
       continue;
     }
     if (S.naval) {
@@ -131,6 +133,9 @@ function planOrders(st, map, side, doc, macro) {
     if (e) {
       const d = dist(map.W, u.t, e.t);
       orders.moves.push({ id: u.id, to: S.orbital || d <= range ? u.t : stepToward(map, u.t, e.t, d - range), strike: e.t });
+    } else if (st.fortify && S.air && S.atk > 0 && FA.strikeTarget(st, map, side, u.t, range + move)) { // SAM suppression / strikes on structures
+      const f = FA.strikeTarget(st, map, side, u.t, range + move), d = dist(map.W, u.t, f.t);
+      orders.moves.push({ id: u.id, to: d <= range ? u.t : stepToward(map, u.t, f.t, d - range), strike: f.t });
     } else if (focus != null && !S.orbital) orders.moves.push({ id: u.id, to: stepToward(map, u.t, map.dcs[focus].t, move) });
   }
 
@@ -167,9 +172,11 @@ function planOrders(st, map, side, doc, macro) {
   // and lost factories are rebuilt on our own half.
   if (macro.strat && map.wall) {
     credits = wfPlaceSites(st, map, side, macro.strat, credits, orders, zetaRng(st.seed >>> 0, 900 + st.turn * 3 + (side === 'red' ? 1 : 2)), false);
+    if (st.fortify) credits = FA.planForts(st, map, side, credits, orders, { mode: macro.forceFort || macro.fort, defense: macro.defense, strat: macro.strat });
     wfProduce(st, map, side, macro.strat, credits, orders);
     return orders;
   }
+  if (st.fortify && map.wall) credits = FA.planForts(st, map, side, credits, orders, { mode: macro.forceFort || macro.fort, defense: macro.defense }); // look-ahead sims (no war plan): same planner, default temperament
   // Production: best design in our library for each role of the doctrine mix (value per credit from physics).
   const lib = (st.lib && st.lib[side]) || {};
   const bestFor = (role) => { let b = null, bv = -1; for (const d of Object.values(lib)) { if (!d.s || d.s.role !== role) continue; const v = DZ.value(d.s, hk); if (v > bv || (v === bv && b && d.id < b.id)) { bv = v; b = d; } } return b; };
@@ -235,7 +242,7 @@ function evaluate(st, map, side, doc) {
   const mat = (s) => st.units.filter((u) => u.side === s).reduce((a, u) => a + R.spec(st, u).cost * u.hp / R.spec(st, u).hp, 0);
   return D.wDc * (R.dcCount(st, side) - R.dcCount(st, foe)) / map.dcs.length * 100
     + D.wTerr * (R.territory(st, side) - R.territory(st, foe)) / map.landCount * 100
-    + (mat(side) - mat(foe)) * 0.25 + st.dcs.reduce((a, d, i) => a + (d.owner && d.owner !== R.SIDE_ID[side] ? -d.fw * 0.02 : 0), 0);
+    + (mat(side) - mat(foe) + (st.fortify ? FA.material(st, side) - FA.material(st, foe) : 0)) * 0.25 + st.dcs.reduce((a, d, i) => a + (d.owner && d.owner !== R.SIDE_ID[side] ? -d.fw * 0.02 : 0), 0);
 }
 
 function greedyMacro(st, map, side, doc) {
@@ -260,6 +267,7 @@ function prep(view, map, cfg) {
     hint.weight = Math.min(1.5, hint.weight ?? 1); delete hint.doctrine;
     if (hint.cyberBias === 'disrupt' && D0.disruptBias <= 0.15) delete hint.cyberBias;
     if (hint.cyberBias === 'hack' && D0.offense < 0.5) delete hint.cyberBias;
+    if (hint.defense) { hint.defense = FA.normalizeDefense(hint.defense); if (!hint.defense) delete hint.defense; }
   }
   const belief = R.stateFromView(view);
   // WARFRONT: each side runs its own war plan (LLM-designed when the local model answers, else a seeded preset).
@@ -267,7 +275,7 @@ function prep(view, map, cfg) {
   if (view.mode === 'warfront' && map.wall) {
     strat = normalizeStrategy(cfg.strategy, belief.lib[side]) || pickStrategy(view.seed, side);
     if (view.wall) { // build phase: construct our half, no look-ahead needed (nothing can touch us yet)
-      const orders = planBuildPhase(belief, map, side, strat);
+      const orders = planBuildPhase(belief, map, side, strat, hint && hint.defense, cfg.fortMode);
       return { early: { orders, macro: { phase: 'build', strategy: strat.name }, score: 0, doctrine: D0.name, hinted: false } };
     }
   }
@@ -275,7 +283,7 @@ function prep(view, map, cfg) {
   let D1 = D0;
   if (view.breaker && view.breaker.level >= R.RULES.breaker.forceLevel) D1 = { ...D0, offense: 0.95, upgrades: 0 };
   return { belief, side, D0, D1, hint, strat, depth, width, oppDoc: cfg.opponentModel || 'balanced',
-    eng: { designHint: cfg.designHint || null, memDesigns: (cfg.memory && cfg.memory.designs) || [], ...(strat ? { strat } : {}) } };
+    eng: { designHint: cfg.designHint || null, memDesigns: (cfg.memory && cfg.memory.designs) || [], ...(strat ? { strat } : {}), ...(hint && hint.defense ? { defense: hint.defense } : {}), ...(cfg.fortMode ? { forceFort: cfg.fortMode } : {}) } };
 }
 function decide(view, map, cfg = {}) {
   const p = prep(view, map, cfg); if (p.early) return p.early;
@@ -295,6 +303,7 @@ function macroList(belief, map, side, doc, width, hint) {
     if (getD(doc).disruptBias > 0.15 || !cs.length) macros.push({ focus: g, hack: null, cyber: 'disrupt' });
   }
   if (hint && hint.cyberBias === 'disrupt') for (const g of gs) if (!macros.some((m) => m.focus === g && m.cyber === 'disrupt')) macros.push({ focus: g, hack: null, cyber: 'disrupt' });
+  if (belief.fortify && map.wall && !belief.wall && macros.length) for (const fort of ['dig', 'none']) macros.push({ ...macros[0], fort }); // FORTIFY: digging in vs all-out attack competes in the same search
   return { macros, ranks };
 }
 // Score one macro by simulating depth turns of both sides (the cost the parallel search spreads over worker threads).
@@ -315,6 +324,7 @@ function scoreMacro(belief, map, side, doc, oppDoc, m, depth, hint, oppMacro) {
     if (hint.targetDc != null && m.focus === hint.targetDc) hv += 6 * w;
     if (hint.targetDc != null && m.hack === hint.targetDc) hv += 4 * w;
     if (hint.cyberBias && hint.cyberBias !== 'auto') hv += (m.cyber === 'disrupt') === (hint.cyberBias === 'disrupt') ? 3 * w : 0;
+    if (hint.defense && hint.defense.posture) hv += (hint.defense.posture === 'dig' && m.fort === 'dig') || ((hint.defense.posture === 'none' || hint.defense.posture === 'light') && m.fort === 'none') ? 3 * w : 0;
   }
   return { v, hv, first };
 }
@@ -415,7 +425,8 @@ function normalizeStrategy(raw, lib) {
   if (!Object.keys(mix).length) return null;
   return { name: String(raw.name || raw.strategy || 'plan').replace(/[^\w \-]/g, '').slice(0, 32) || 'plan', mix, dcs: clampInt(raw.dcs, 1, R.WF.maxDcs, 4),
     factories: clampInt(raw.factories, 0, R.WF.maxFactories, 3), dcPlace: PLACES.includes(raw.dcPlace) ? raw.dcPlace : 'spread',
-    facPlace: PLACES.includes(raw.facPlace) ? raw.facPlace : 'spread', posture: POSTURES.includes(raw.posture) ? raw.posture : 'forward', origin: raw.origin || 'llm' };
+    facPlace: PLACES.includes(raw.facPlace) ? raw.facPlace : 'spread', posture: POSTURES.includes(raw.posture) ? raw.posture : 'forward', origin: raw.origin || 'llm',
+    ...(raw.fort && FA.normalizeFort(raw.fort) ? { fort: FA.normalizeFort(raw.fort) } : {}) };
 }
 // Seeded preset (different every match and for each side), lightly jittered so no two plans are identical.
 function pickStrategy(seed, side) {
@@ -478,7 +489,7 @@ function wfPlaceSites(st, map, side, strat, credits, orders, rng, buildPhase) {
 function wfProduce(st, map, side, strat, credits, orders) {
   const lib = st.lib[side] || {};
   const units = st.units.filter((u) => u.side === side && u.hp > 0);
-  let n = units.length; if (n >= R.WF.unitCap) return credits;
+  let n = units.length + (st.fortify ? R.FX.capLoad(st, side) : 0); if (n >= R.WF.unitCap) return credits; // structures take half a unit slot
   const mix = Object.entries(strat.mix).filter(([id, w]) => w > 0 && lib[id] && lib[id].s && !lib[id].s.factory);
   if (!mix.length) return credits;
   const totalW = mix.reduce((a, [, w]) => a + w, 0);
@@ -497,12 +508,13 @@ function wfProduce(st, map, side, strat, credits, orders) {
   return credits;
 }
 // Build phase orders: sites, production, staging behind the wall per posture, harden every datacenter.
-function planBuildPhase(st, map, side, strat) {
+function planBuildPhase(st, map, side, strat, defense, fortMode) {
   prepareMap(map);
   const orders = { moves: [], cyber: [], strikes: [], builds: [] };
   const rng = zetaRng((st.seed >>> 0) % 1000003, 500 + st.turn * 3 + (side === 'red' ? 1 : 2));
   let credits = st.sides[side].credits;
   credits = wfPlaceSites(st, map, side, strat, credits, orders, rng, true);
+  if (st.fortify) credits = FA.planForts(st, map, side, credits, orders, { strat, defense, mode: fortMode });
   wfProduce(st, map, side, strat, credits, orders);
   const hk = R.hexKmOf(map), owned = myDcs(st, side), claimed = new Set();
   // Colour symmetry (beta mirror matches: red won ~60% before this): plan in red's frame and point-mirror

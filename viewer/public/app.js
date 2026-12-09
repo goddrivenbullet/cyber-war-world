@@ -69,8 +69,8 @@
     const t = pinT >= 0 ? pinT : hoverT;
     if (cx != null) tipAt = [cx, cy];
     if (!rep || t < 0 || !rep.frames[fi]) { tip.classList.add('hidden'); tipKey = ''; return; }
-    const key = fi + ':' + t + ':' + (pinT >= 0 ? 1 : 0);
-    if (key !== tipKey) { const d = I.describeTile(rep, fi, t); if (!d) { tip.classList.add('hidden'); return; } buildTip(d); tipKey = key; tip.classList.remove('hidden'); }
+    const key = fi + ':' + t + ':' + (pinT >= 0 ? 1 : 0) + ':' + F.trapView;
+    if (key !== tipKey) { const d = I.describeTile(rep, fi, t, { trapView: F.trapView }); if (!d) { tip.classList.add('hidden'); return; } buildTip(d); tipKey = key; tip.classList.remove('hidden'); }
     if (pinT >= 0) { const L = R.layout(rep.map, mapRect()), p = R.tileXY(rep.map, L, pinT), s = toScreen(p[0], p[1]); placeTip(s[0], s[1]); } else placeTip(tipAt[0], tipAt[1]);
     dirty = true;
   }
@@ -137,8 +137,8 @@
   // ---- action log (scrollable, filterable, hover/tap highlights) ----
   const LOGMAX = 1500, ul = $('log');
   const log = { rep: null, upTo: -1, dirty: true, stick: true, holdUntil: 0 };
-  let F = { side: 'all', types: {} };
-  try { const j = JSON.parse(store.get('cw.logFilter', '{}')); if (j && typeof j === 'object') { if (['all', 'red', 'blue'].includes(j.side)) F.side = j.side; if (j.types && typeof j.types === 'object') for (const t of I.TYPES) if (j.types[t.id] === false) F.types[t.id] = false; } } catch (e) { /* ignore bad saved filter */ }
+  let F = { side: 'all', types: {}, trapView: 'hidden' }; // trapView: whose trap intel to show ('hidden' = spectator: only revealed traps)
+  try { const j = JSON.parse(store.get('cw.logFilter', '{}')); if (j && typeof j === 'object') { if (['all', 'red', 'blue'].includes(j.side)) F.side = j.side; if (['hidden', 'red', 'blue'].includes(j.trapView)) F.trapView = j.trapView; if (j.types && typeof j.types === 'object') for (const t of I.TYPES) if (j.types[t.id] === false) F.types[t.id] = false; } } catch (e) { /* ignore bad saved filter */ }
   const sceneCache = new Map();
   function entriesFor(k) {
     if (rep) return I.actionsFor(rep, k);
@@ -187,6 +187,7 @@
   function buildFilters() {
     const side = $('fSide'), types = $('fTypes'); side.textContent = types.textContent = '';
     for (const s of ['all', 'red', 'blue']) { const b = el('button', 'chip ' + s, s === 'all' ? 'All' : s.toUpperCase()); b.setAttribute('aria-pressed', String(F.side === s)); b.onclick = () => { F.side = s; saveF(); }; side.appendChild(b); }
+    const traps = $('fTraps'); if (traps) { traps.textContent = ''; for (const [v, lbl] of [['hidden', 'Traps: hidden'], ['red', 'RED intel'], ['blue', 'BLUE intel']]) { const b = el('button', 'chip ' + (v === 'hidden' ? '' : v), lbl); b.title = v === 'hidden' ? 'Spectator view: minefields appear once they are triggered' : 'Show the traps ' + v.toUpperCase() + ' has laid (only ' + v.toUpperCase() + ' knows where they are)'; b.setAttribute('aria-pressed', String(F.trapView === v)); b.onclick = () => { F.trapView = v; tipKey = ''; saveF(); updateTip(); dirty = true; }; traps.appendChild(b); } }
     for (const t of I.TYPES) { const b = el('button', 'chip', t.label); b.setAttribute('aria-pressed', String(F.types[t.id] !== false)); b.onclick = () => { F.types[t.id] = F.types[t.id] === false ? true : false; saveF(); }; types.appendChild(b); }
   }
   function saveF() { store.set('cw.logFilter', JSON.stringify(F)); buildFilters(); log.dirty = true; syncLog(); }
@@ -200,7 +201,7 @@
     if (rep && rep.frames[fi]) {
       const f = rep.frames[fi], s = f.stats; $('turn').textContent = 'T' + f.turn;
       $('redDc').textContent = s.red.dcs; $('blueDc').textContent = s.blue.dcs;
-      const row = (x) => 'land ' + pct(x.terr) + ' · bots ' + x.bots + '\nunits ' + x.units + ' · ₵' + Math.round(x.credits * 10) / 10 + ' · 🚀' + x.missiles + (x.disrupted ? ' · ⚠ disrupted' : '');
+      const row = (x) => 'land ' + pct(x.terr) + ' · bots ' + x.bots + '\nunits ' + x.units + ' · ₵' + Math.round(x.credits * 10) / 10 + ' · 🚀' + x.missiles + (x.forts != null ? ' · 🧱' + x.forts : '') + (x.disrupted ? ' · ⚠ disrupted' : '');
       $('redRow').textContent = row(s.red); $('blueRow').textContent = row(s.blue);
       $('terrRed').style.width = pct(s.red.terr); $('terrBlue').style.width = pct(s.blue.terr);
       if (f.winner) setBanner(f.winner === 'draw' ? 'DRAW' : f.winner.toUpperCase() + ' WINS', f.reason + ' · turn ' + f.turn, f.winner === 'red' ? 'var(--red)' : f.winner === 'blue' ? 'var(--blue)' : 'var(--gold)');
@@ -279,7 +280,7 @@
     if (dirty) {
       dirty = false; const d = dpr(), rect = { x: 8 * d, y: 8 * d, w: cv.width - 16 * d, h: cv.height - 16 * d };
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#071018'; ctx.fillRect(0, 0, cv.width, cv.height);
-      if (rep && rep.frames[fi]) { const L = R.draw(ctx, rep, fi, rect, Math.min(1, anim), { labels: cv.width > 900 || view.z > 2, view, cw: cv.width, ch: cv.height, settled }); drawHighlights(L); }
+      if (rep && rep.frames[fi]) { const L = R.draw(ctx, rep, fi, rect, Math.min(1, anim), { labels: cv.width > 900 || view.z > 2, view, cw: cv.width, ch: cv.height, settled, trapView: F.trapView }); drawHighlights(L); }
       else if (scene) { ctx.save(); ctx.translate(view.px, view.py); ctx.scale(view.z, view.z); RG.draw(ctx, scene, fi, { x: 0, y: 0, w: cv.width, h: cv.height }, Math.min(1, anim), clock); ctx.restore(); }
       else { ctx.fillStyle = '#8BA3B8'; ctx.font = (16 * d) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Waiting for a match…', cv.width / 2, cv.height / 2); }
     }
