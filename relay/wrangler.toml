@@ -1,5 +1,7 @@
 # Cloudflare Worker for the Cyber War World public LIVE feed. NO SECRETS IN THIS FILE.
-# Secrets are set once by the account owner with:  npx wrangler secret put RELAY_PUBLISH_TOKEN   (and ADMIN_TOKEN, IP_HASH_SALT)
+# Secrets are set once by the account owner with:  npx wrangler secret put <NAME>   for each of
+#   RELAY_PUBLISH_TOKEN (32+ chars)   ADMIN_TOKEN (32+ chars, different)   IP_HASH_SALT (16+ chars)   FEED_DENY_WORDS (comma list of private words)
+# The relay answers 503 to everything until all of them are present and valid (see README).
 name = "cyber-war-live"
 main = "worker.js"
 compatibility_date = "2025-11-01"
@@ -13,9 +15,27 @@ ALLOWED_ORIGIN = "https://goddrivenbullet.github.io"
 MAX_VIEWERS = "500"
 CONNECTS_PER_MIN_PER_IP = "12"
 MAX_PUBLISH_BYTES = "524288"
+MAX_FRAME_BYTES = "131072"
+STATUS_TTL_MS = "5000"
 MAX_OUT_BYTES = "524288"
 PUBLISH_PER_MIN = "240"
 HELLO_FRAMES = "30"
+
+# Workers Rate Limiting bindings: evaluated at the edge BEFORE the Durable Object is woken (period must be 10 or 60 seconds).
+[[ratelimits]]
+name = "CONNECT_LIMITER" # /live, keyed by the salted IP hash
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "STATUS_LIMITER" # /status and /admin/feed, keyed by the salted IP hash
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "PUBLISH_LIMITER" # /publish, one key for the one publisher
+namespace_id = "1003"
+simple = { limit = 300, period = 60 }
 
 [[durable_objects.bindings]]
 name = "LIVE_FEED"

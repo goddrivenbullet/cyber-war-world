@@ -104,6 +104,11 @@ http.createServer(async (req, res) => {
     }
     const p = path.join(PUB, path.normalize(u.pathname === '/' ? '/index.html' : u.pathname));
     if (!p.startsWith(PUB) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end('not found'); }
+    if (p === path.join(PUB, 'index.html')) { // the page's CSP <meta> allows only 'self' (+ the pinned public relay); this viewer also talks ws(s) to its own origin, which older Safari does not match with 'self', so name it explicitly
+      let html = fs.readFileSync(p, 'utf8'); const host = String(req.headers.host || '');
+      if (/^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$/.test(host)) html = html.replace("connect-src 'self'", "connect-src 'self' ws://" + host + ' wss://' + host);
+      res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-cache' }); return res.end(html);
+    }
     res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(res);
   } catch (e) { res.writeHead(502); res.end(String(e)); }
 }).on('upgrade', (req, sock, head) => { // proxy the engine's WebSocket so one port serves everything

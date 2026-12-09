@@ -12,26 +12,64 @@ const num = (v, lo, hi, d = 0) => (Number.isFinite(+v) && v !== null && v !== ''
 const bool = (v) => !!v;
 const side = (v) => (v === 'red' || v === 'blue' ? v : null);
 const winner = (v) => (v === 'red' || v === 'blue' || v === 'draw' ? v : null);
-// Plain game text: letters, digits, spaces and light punctuation only (no backslashes, @, quotes or angle brackets; '/' is allowed for units like km/h, and denyHit() still rejects :// and paths).
-const TEXT_RE = /^[\p{L}\p{N} _.,;:'’()!?&+%#·→–—\/-]*$/u;
-const word = (v, n = 24) => { if (typeof v !== 'string' && typeof v !== 'number') return null; const s = String(v).slice(0, n); return TEXT_RE.test(s) && !denyHit(s) ? s : null; };
-const ident = (v, n = 24) => (typeof v === 'string' && v.length <= n && /^[A-Za-z0-9_-]+$/.test(v) ? v : null);
+
+// ---- text rules --------------------------------------------------------------------------------------------------------------------------
+// Every string is NFKC-normalised FIRST (fullwidth letters, ligatures, circled digits... collapse to plain characters), then must fit a
+// small Latin allow set, then must pass the deny checks. What leaves is the normalised text. The Worker runs the same code again.
+const nfkc = (s) => String(s).normalize('NFKC');
+// Latin-1 / Latin Extended letters, digits, space and light punctuation. No backslash, @, quotes other than ' and ’, angle brackets or control characters.
+const TEXT_RE = /^[A-Za-z0-9\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F _.,;:'’()!?&+%#·→–—\/-]*$/;
+const ident = (v, n = 24) => { if (typeof v !== 'string' || v.length > n || !/^[A-Za-z0-9_-]+$/.test(v) || denyHit(v)) return null; return v; };
+const word = (v, n = 24) => {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const s = nfkc(v).slice(0, n); // NFKC first, then the length cap on the normalised text
+  return TEXT_RE.test(s) && !denyHit(s) ? s : null;
+};
+// AI-written names (research projects) reach the public log: reduce them to plain letters, digits and single spaces, then deny-check.
+const plainName = (v, n = 32) => {
+  const raw = nfkc(typeof v === 'string' || typeof v === 'number' ? v : '').slice(0, 200);
+  if (denyHit(raw)) return 'Design'; // judged as written first (a URL, address or host name is not rescued by stripping its punctuation)
+  const s = raw.replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+  return s && !denyHit(s) ? s : 'Design';
+};
 const ints = (a, max, lo, hi) => (Array.isArray(a) ? a.slice(0, max).map((x) => int(x, lo, hi)) : []);
 
-// Defense in depth: patterns that must never appear anywhere in a public message (tailnet/home/private addresses, hostnames,
-// file paths, credentials). setExtraDeny() lets the operator add private words (e.g. personal names) from the environment
-// (FEED_DENY_WORDS), so they never have to be written into this public repo.
+// ---- deny checks (run on NFKC-normalised, decoded text; the Worker runs the same list) -------------------------------------------------------
+// No real hostname, tailnet name, address or person name is written here: those come from FEED_DENY_WORDS (required at publisher start-up).
 const DENY = [
-  /\b100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/, // CGNAT / Tailscale 100.64.0.0/10
-  /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/, // any dotted IPv4 (home, LAN, loopback, public)
-  /\b[0-9a-f]{1,4}(:[0-9a-f]{0,4}){4,7}\b/i, // IPv6-looking
-  /\.ts\.net\b/i, /\btail[0-9a-f]{4,}\b/i, /\bdesktop-[a-z0-9]{4,}\b/i, /\blocalhost\b/i, /\.(local|lan|internal|home)\b/i,
+  /\b100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/, // Tailscale CGNAT 100.64.0.0/10
+  /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/, // any dotted IPv4
+  /\d+(?:\.\d+){2,}/, // any run of digits and dots with two or more dots (IPv4 prefixes, versions)
+  /\b0x[0-9a-f]{2,}/i, /\d{9,}/, // hex or integer IPv4 forms
+  /\b\d+\s*(?:dot|point)\s*\d+\s*(?:dot|point)/i,
+  /\b[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){3,7}\b/i, // IPv6-looking
+  /[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.\p{L}{2,}\b/u, // domain-like token: a.b, name.net, x.co (a decimal such as 2.58 is not one)
+  /\.ts\.net\b/i, /\btail[0-9a-f]{4,}\b/i, /\btailscale\b/i, /\bdesktop-[a-z0-9]{3,}\b/i, /\blaptop-[a-z0-9]{3,}\b/i, /\bwin-[a-z0-9]{4,}\b/i, /\blocalhost\b/i, /\.(local|lan|internal|home)\b/i,
+  // host-name shapes: "<name>s-mac-mini", "<name>-macbook-pro", "<name>'s MacBook", "<name>-pc", "<name>-iphone" ...
+  /\b[a-z0-9]+(?:'?s)?[-_](?:mac[-_]?mini|mac[-_]?studio|mac[-_]?pro|macbook(?:[-_]?(?:pro|air))?|imac|mac|pc|desktop|laptop|iphone|ipad|server|nas|box)\b/i,
+  /\b[a-z0-9]+['’]s\s+(?:mac(?:\s?(?:mini|studio|pro))?|macbook(?:\s?(?:pro|air))?|imac|pc|desktop|laptop|iphone|ipad)\b/i,
+  /\bmac[-_]?mini\b/i, /\bmacbook\b/i,
   /[a-z][a-z0-9+.-]*:\/\//i, /\b[A-Za-z]:\\/, /(^|[\s"'])\/(home|Users|workspace|root|etc|var|tmp|mnt|opt|srv|data)\//, /\\\\[A-Za-z0-9]/,
   /\b(bearer|password|passwd|secret|api[_-]?key|token)\b/i, /\b(sk|ghp|gho|github_pat|xox[abp])[-_][A-Za-z0-9]{8,}/,
 ];
 let EXTRA = [];
-function setExtraDeny(list) { EXTRA = String(list || '').split(',').map((w) => w.trim()).filter((w) => w.length >= 3).map((w) => new RegExp('\\b' + w.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&') + '\\b', 'i')); }
-function denyHit(s) { s = String(s); for (const re of DENY) if (re.test(s)) return re; for (const re of EXTRA) if (re.test(s)) return re; return null; }
+const esc = (w) => w.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&');
+// A private word matches case-insensitively as a whole word, also when someone spreads it out ("j.a.m.e.s", "ja mes", "j_a_m_e_s").
+function setExtraDeny(list) {
+  EXTRA = String(list || '').split(',').map((w) => nfkc(w).trim()).filter((w) => w.length >= 3).map((w) => {
+    const letters = [...w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')];
+    return letters.length >= 3 ? new RegExp('(?<![\\p{L}\\p{N}])' + letters.map(esc).join('[\\s._-]{0,2}') + '(?![\\p{L}\\p{N}])', 'iu') : new RegExp('\\b' + esc(w) + '\\b', 'i');
+  });
+}
+const extraCount = () => EXTRA.length;
+function denyHit(s) {
+  s = nfkc(s);
+  for (const re of DENY) if (re.test(s)) return re;
+  const squashed = s.replace(/[\s_]+/g, ''); // "1 0 0 . 8 4 . 1 . 2" and friends
+  if (squashed !== s) { if (/\d+(?:\.\d+){2,}/.test(squashed) || /\d{9,}/.test(squashed) || /\.ts\.?net/i.test(squashed)) return DENY[2]; }
+  for (const re of EXTRA) if (re.test(s)) return re;
+  return null;
+}
 
 // ---- map (sent once per match in "hello") ----
 const MAX_CELLS = 20000;
@@ -55,7 +93,7 @@ function mapOf(m) {
   const W = int(m.W, 1, MAX_CELLS, 1), H = int(m.H, 1, MAX_CELLS, 1);
   if (W * H > MAX_CELLS) throw new Error('map too large for the public feed');
   const n = W * H;
-  const terrain = typeof m.terrain === 'string' && m.terrain.length === n && /^[a-z.]*$/.test(m.terrain) ? m.terrain : null;
+  const terrain = typeof m.terrain === 'string' && m.terrain.length === n && /^[.pfmdu]*$/.test(m.terrain) ? m.terrain : null;
   if (!terrain) throw new Error('map terrain missing or malformed');
   const out = {
     kind: ident(m.kind, 16), params: paramsOf(m.params), W, H, seed: Number.isFinite(m.seed) ? m.seed : 0, terrain,
@@ -99,14 +137,25 @@ function eventOf(e) {
   const o = { k: e.k };
   if (side(e.side)) o.side = e.side;
   for (const k of EV_NUM) if (Number.isFinite(e[k]) || e[k] === null) o[k] = e[k]; else if (Array.isArray(e[k])) o[k] = ints(e[k], 64, -1, 1e7); else if (k === 'id' && ident(e[k], 32)) o[k] = e[k];
-  for (const k of EV_WORD) { const w = word(e[k], 32); if (w != null) o[k] = w; }
+  for (const k of EV_WORD) { const w = k === 'name' ? plainName(e[k]) : word(e[k], 32); if (w != null && (k !== 'name' || e[k] != null)) o[k] = w; }
   for (const k of EV_BOOL) if (k in e) o[k] = typeof e[k] === 'number' ? (e[k] ? 1 : 0) : bool(e[k]); // keep 0/1 flags as numbers
   if (side(e.owner)) o.owner = e.owner; else if (Number.isFinite(e.owner)) o.owner = e.owner;
   return o;
 }
+const N3 = '(\\d{1,6}(?:\\.\\d{1,3})?)';
+const DESIGN_LOG = new RegExp('^(RED|BLUE) engineers field (.{1,80}?) \\(([a-z]{1,12}), ' + N3 + ' t, ' + N3 + ' km/h, cost ' + N3 + '\\)$');
 function logOf(lines) { // in-game narrative lines only ("RED army seizes Reno"); anything that is not plain game text is dropped
   if (!Array.isArray(lines)) return [];
-  const out = []; for (const l of lines.slice(0, 40)) { const w = typeof l === 'string' && l.length <= 160 ? word(l, 160) : null; if (w) out.push(w); }
+  const out = [];
+  for (const l of lines.slice(0, 40)) {
+    if (typeof l !== 'string' || l.length > 200) continue;
+    const t = nfkc(l);
+    if (/^(RED|BLUE) engineers field\b/.test(t)) { // "<SIDE> engineers field <AI-written design name> (<role>, <n> t, <n> km/h, cost <n>)": rebuilt from a template, never passed through
+      const m = DESIGN_LOG.exec(t); if (!m) continue;
+      out.push(m[1] + ' engineers field ' + plainName(m[2]) + ' (' + m[3] + ', ' + m[4] + ' t, ' + m[5] + ' km/h, cost ' + m[6] + ')'); continue;
+    }
+    const w = t.length <= 160 ? word(t, 160) : null; if (w) out.push(w);
+  }
   return out;
 }
 function frameOf(f, cells) {
@@ -137,10 +186,35 @@ function toPublic(msg, ctx = {}) {
   if (msg.type === 'end') return { type: 'end', meta: metaOf(msg.meta) };
   return null;
 }
-// Serialise and run the last-chance guard over the whole text (a hit drops the message instead of sending it).
-function serialise(pub) {
-  const s = JSON.stringify(pub); const hit = denyHit(s);
-  if (hit) { const e = new Error('blocked by a deny pattern'); e.code = 'DENY'; throw e; }
-  return s;
+// ---- whole-tree scan: used by the publisher before sending AND by the Worker on what it received and on what it will broadcast ----------------
+// Walks the DECODED value (JSON.parse has already resolved every \uXXXX escape), checks every key and every string (NFKC + deny list),
+// and caps nesting depth, array length, string length and node count. The two inert strings the viewer needs (terrain letters, owner digits)
+// are only allowed to be exactly that and are not run through the text rules.
+const LIM = { depth: 10, array: 20000, str: 2000, inert: 20000, keys: 64, nodes: 400000, keyLen: 40 };
+function scanTree(v, lim = LIM) {
+  let nodes = 0;
+  const walk = (x, depth, key) => {
+    if (++nodes > lim.nodes) return 'too many values';
+    if (x === null || x === undefined || typeof x === 'boolean') return null;
+    if (typeof x === 'number') return Number.isFinite(x) ? null : 'bad number';
+    if (typeof x === 'string') {
+      if ((key === 'terrain' && /^[.pfmdu]*$/.test(x)) || (key === 'owner' && /^[0-9]*$/.test(x))) return x.length <= lim.inert ? null : 'string too long';
+      if (x.length > lim.str) return 'string too long';
+      return denyHit(x) ? 'deny pattern' : null;
+    }
+    if (typeof x !== 'object') return 'bad type';
+    if (depth > lim.depth) return 'too deep';
+    if (Array.isArray(x)) { if (x.length > lim.array) return 'array too long'; for (const y of x) { const e = walk(y, depth + 1, key); if (e) return e; } return null; }
+    const ks = Object.keys(x); if (ks.length > lim.keys) return 'too many keys';
+    for (const k of ks) { if (k.length > lim.keyLen || !/^[A-Za-z0-9_]+$/.test(k) || denyHit(k)) return 'bad key'; const e = walk(x[k], depth + 1, k); if (e) return e; }
+    return null;
+  };
+  return walk(v, 0, '');
 }
-module.exports = { toPublic, serialise, denyHit, setExtraDeny, mapOf, metaOf, frameOf, eventOf, EVENT_KINDS };
+// Serialise and run the last-chance guard over every decoded string (a hit drops the message instead of sending it).
+function serialise(pub) {
+  const err = scanTree(pub);
+  if (err) { const e = new Error('blocked: ' + err); e.code = 'DENY'; throw e; }
+  return JSON.stringify(pub);
+}
+module.exports = { toPublic, serialise, scanTree, LIM, denyHit, setExtraDeny, extraCount, plainName, nfkc, TERRAIN_RE: /^[.pfmdu]*$/, mapOf, metaOf, frameOf, eventOf, EVENT_KINDS };

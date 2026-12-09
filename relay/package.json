@@ -2,8 +2,13 @@
   "name": "cyber-war-live-relay",
   "private": true,
   "type": "module",
-  "description": "Cloudflare Worker + Durable Object relay for the public read-only live feed (no runtime dependencies)",
+  "description": "Cloudflare Worker + Durable Object relay for the public read-only live feed (no runtime dependencies; wrangler is a pinned dev tool)",
+  "engines": { "node": ">=22" },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.172.1"
   }
 }
