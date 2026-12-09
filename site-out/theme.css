@@ -35,3 +35,20 @@ body.skull-theme .board::before{content:"";position:absolute;inset:0;z-index:1;p
 .logo{flex:none;aspect-ratio:1/1}
 .src{min-width:0}.src select{min-width:0}
 #mode.pill{white-space:nowrap;flex:none}
+
+/* globe view: the badge stays on one line, the controls sit above the corner art, the crest no longer covers the stats rows */
+.stagebadge{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zoomctl{z-index:4}
+.board.globe{background:#071018}
+@media (min-width:821px){
+  .team .crest{top:8px;transform:none}
+  .team .name{padding-right:58px}
+}
+@media (max-width:820px){
+  .board.globe{flex:1 1 64%;min-height:44vh}
+  .board.globe + aside{flex:1 1 36%}
+  .stagebadge{font-size:11px;padding:3px 9px}
+}
+/* long replay names (globe battles) shorten inside the dropdown instead of squeezing the scoreboard */
+.series{flex:none}
+.src select{max-width:clamp(170px,32vw,400px);text-overflow:ellipsis}

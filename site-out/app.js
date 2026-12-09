@@ -35,24 +35,24 @@
   const isGlobe = () => !!(rep && rep.map && rep.map.topo && rep.map.topo.shape === 'sphere' && globe);
   function setupGlobe() {
     const want = !!(rep && rep.map && rep.map.topo && rep.map.topo.shape === 'sphere');
-    if (want && !globe && window.CWGlobe) { try { globe = window.CWGlobe.create(glcv); } catch (e) { globe = null; } }
+    if (want && !globe && window.CWGlobe) { try { globe = window.CWGlobe.create(glcv, () => { dirty = true; }); } catch (e) { globe = null; } }
     const on = want && !!globe; glcv.classList.toggle('hidden', !on); cv.classList.toggle('hidden', on);
     $('board').classList.toggle('globe', on);
     const hint = document.querySelector('.board .hint');
-    if (hint) hint.textContent = on ? 'Drag to rotate the globe · pinch or scroll to zoom · tap a cell for details' : rep && R.isWrap(rep.map) ? 'Drag sideways to go around the cylinder · pinch or scroll to zoom · tap anything for details' : 'Scroll or pinch to zoom · drag to pan · hover or tap anything for details';
+    if (hint) hint.textContent = on ? 'Drag to spin the globe (the camera follows the action until you do) · pinch or scroll to zoom · tap a cell for details' : rep && R.isWrap(rep.map) ? 'Drag sideways to go around the cylinder · pinch or scroll to zoom · tap anything for details' : 'Scroll or pinch to zoom · drag to pan · hover or tap anything for details';
     const b = $('stage'), tp = rep && rep.map && rep.map.topo;
     if (!b) return;
     if (!tp) { b.classList.add('hidden'); return; }
     const S = (window.CWTopo && window.CWTopo.STAGES) || [], st = S.find((x) => x.stage === tp.stage);
     const cells = tp.shape === 'sphere' ? (10 * tp.f * tp.f + 2) : tp.W * tp.H;
-    b.textContent = (tp.stage ? 'Stage ' + tp.stage + '/' + S.length + ' · ' : '') + (st ? st.label : tp.shape) + ' · ' + (tp.shape === 'sphere' ? cells.toLocaleString() + ' cells' : tp.W + '×' + tp.H) + ' · curvature ' + tp.curv;
+    b.textContent = (tp.stage ? 'Stage ' + tp.stage + '/' + S.length + ' · ' : '') + (st ? st.label : tp.shape) + ' · ' + (tp.shape === 'sphere' ? cells.toLocaleString() + ' cells' : tp.W + '×' + tp.H) + (tp.shape === 'sphere' ? '' : ' · curvature ' + tp.curv);
     b.classList.remove('hidden');
     if (want && !globe) b.textContent += ' · (this device has no WebGL: globe view unavailable)';
   }
   const glToCv = (x, y) => [x * cv.width / Math.max(1, glcv.width), y * cv.height / Math.max(1, glcv.height)];
   { const gp = new Map(); let gdrag = null, gpinch = null;
     const toGl = (e) => { const r = glcv.getBoundingClientRect(); return [(e.clientX - r.left) * (glcv.width / r.width), (e.clientY - r.top) * (glcv.height / r.height)]; };
-    glcv.addEventListener('pointerdown', (e) => { glcv.setPointerCapture(e.pointerId); const [x, y] = toGl(e); gp.set(e.pointerId, { x, y }); if (gp.size === 1) gdrag = { x0: e.clientX, y0: e.clientY, moved: false }; else if (gp.size === 2) { const [a, b] = [...gp.values()]; gpinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; if (gdrag) gdrag.moved = true; } });
+    glcv.addEventListener('pointerdown', (e) => { glcv.setPointerCapture(e.pointerId); if (globe) globe.grab(); const [x, y] = toGl(e); gp.set(e.pointerId, { x, y }); if (gp.size === 1) gdrag = { x0: e.clientX, y0: e.clientY, moved: false }; else if (gp.size === 2) { const [a, b] = [...gp.values()]; gpinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; if (gdrag) gdrag.moved = true; } });
     glcv.addEventListener('pointermove', (e) => {
       const [x, y] = toGl(e), p = gp.get(e.pointerId);
       if (p && globe) {
@@ -64,6 +64,7 @@
     const gend = (e) => {
       if (!gp.has(e.pointerId)) return; gp.delete(e.pointerId);
       if (!gp.size && gdrag && !gdrag.moved && e.type === 'pointerup' && globe) { const [x, y] = toGl(e), t = globe.pick(x, y); if (t < 0 || t === pinT) { pinT = -1; hlPin = null; } else { pinT = t; hlPin = null; } hoverT = e.pointerType === 'mouse' ? t : -1; const c = glToCv(x, y); updateTip(c[0], c[1]); }
+      if (!gp.size && globe && e.type === 'pointerup') { globe.release(); dirty = true; }
       if (gp.size < 2) gpinch = null; if (!gp.size) gdrag = null; else gdrag = { x0: 0, y0: 0, moved: true };
     };
     glcv.addEventListener('pointerup', gend); glcv.addEventListener('pointercancel', gend);
@@ -332,6 +333,7 @@
       if (rep && rep.live && rep.ended && fi >= n - 1 && anim >= 1) { nextShown = true; FX.next({ ms: pending.length ? Math.max(0, 6000 - (caughtAt ? now - caughtAt : 0)) : 1, total: 6000, waiting: !pending.length }); }
       else if (nextShown) { nextShown = false; FX.next(null); }
     }
+    if (globe && rep && isGlobe()) { globe.watch(rep, fi, playing); if (globe.update(dt / 1000)) dirty = true; }
     const settled = now > gestureUntil; if (settled !== wasSettled) { wasSettled = settled; dirty = true; }
     const hl = hlHover || hlPin; if (hl) dirty = true; if (scene) dirty = true;
     if (dirty) {
@@ -339,7 +341,8 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#071018'; ctx.fillRect(0, 0, cv.width, cv.height);
       if (rep && rep.frames[fi] && isGlobe()) { // globe: highlights are tinted cells and rings drawn by the globe itself
         const hl = [hoverT >= 0 && pinT < 0 ? hoverT : -1, pinT].filter((t) => t >= 0), lh = hlHover || hlPin;
-        globe.draw(rep, fi, Math.min(1, anim), { highlight: hl, rings: lh ? lh.tiles : [], trapView: F.trapView });
+        const a = Math.min(1, anim), rd = FX.reduced(), sk = settled && !rd ? shakeOf(rep.frames[fi], a) : null;
+        globe.draw(rep, fi, a, { highlight: hl, rings: lh ? lh.tiles : [], trapView: F.trapView, reduced: rd, shake: sk, prev: tweenFrom === fi - 1 && fi > 0 && !rd ? rep.frames[fi - 1] : null });
       } else if (rep && rep.frames[fi]) {
         const a = Math.min(1, anim), sk = settled ? shakeOf(rep.frames[fi], a) : null; // big hits nudge the whole map for a moment
         if (sk) { ctx.save(); ctx.translate(sk[0], sk[1]); }
@@ -366,7 +369,9 @@
     try {
       const idx = await (await fetch(CFG.matchesIndex || 'matches/index.json')).json();
       sel.textContent = ''; if (CFG.live) sel.appendChild(opt('__live', '● Live match'));
-      for (const m of idx.matches) sel.appendChild(opt(m.file, m.title)); for (const m of idx.feeds || []) sel.appendChild(opt(m.file, m.title));
+      const groups = new Map(); // matches with a "group" go under a labelled heading (e.g. Globe battles); the rest stay in order below
+      for (const m of idx.matches) { let host = sel; if (m.group) { host = groups.get(m.group); if (!host) { host = document.createElement('optgroup'); host.label = String(m.group).slice(0, 40); groups.set(m.group, host); sel.appendChild(host); } } host.appendChild(opt(m.file, m.title)); }
+      for (const m of idx.feeds || []) sel.appendChild(opt(m.file, m.title));
       sel.onchange = () => { if (sel.value === '__live') connectLive(); else { closeLive(); loadUrl(sel.value); } };
       return idx;
     } catch (e) { sel.textContent = ''; sel.appendChild(opt(CFG.live ? '__live' : '', CFG.live ? '● Live match' : 'no index')); return null; }
@@ -488,6 +493,6 @@
     if (q.get('replay') && safe(q.get('replay'))) { showInSel(q.get('replay')); await loadUrl(q.get('replay')); const t = parseInt(q.get('t'), 10); if (t > 0 && rep) { fi = Math.min(t, count() - 1); anim = 1; playing = false; $('play').textContent = '▶'; log.dirty = true; dirty = true; updateHud(); } }
     else if (q.get('range') && safe(q.get('range'))) { showInSel(q.get('range')); loadUrl(q.get('range')); }
     else if (CFG.live) connectLive();
-    else if (idx && idx.matches.length) { $('matchSel').value = idx.matches[0].file; loadUrl(idx.matches[0].file); }
+    else if (idx && idx.matches.length) { const first = idx.matches.find((m) => m.group) || idx.matches[0]; $('matchSel').value = first.file; loadUrl(first.file); } // the newest globe battle (listed first) opens by default
   })();
 })();

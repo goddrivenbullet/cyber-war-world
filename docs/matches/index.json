@@ -1,6 +1,66 @@
 {
   "matches": [
     {
+      "file": "matches/globe-stage4-seed7-missile-barrage-vs-drone-swarm.json",
+      "group": "Globe battles",
+      "title": "Globe · stage 4 · seed 7 · RED wins · missile-barrage vs drone-swarm (T71)",
+      "seed": 7,
+      "red": "missile-barrage",
+      "blue": "drone-swarm",
+      "winner": "red",
+      "turns": 71,
+      "bytes": 1162228,
+      "gzipBytes": 71682
+    },
+    {
+      "file": "matches/globe-stage4-seed11-cyber-blitz-vs-artillery-fortress.json",
+      "group": "Globe battles",
+      "title": "Globe · stage 4 · seed 11 · BLUE wins · cyber-blitz vs artillery-fortress (T94)",
+      "seed": 11,
+      "red": "cyber-blitz",
+      "blue": "artillery-fortress",
+      "winner": "blue",
+      "turns": 94,
+      "bytes": 1525436,
+      "gzipBytes": 117541
+    },
+    {
+      "file": "matches/globe-stage5-seed2-combined-arms-vs-missile-barrage.json",
+      "group": "Globe battles",
+      "title": "Globe · stage 5 · seed 2 · BLUE wins · combined-arms vs missile-barrage (T113)",
+      "seed": 2,
+      "red": "combined-arms",
+      "blue": "missile-barrage",
+      "winner": "blue",
+      "turns": 113,
+      "bytes": 2045459,
+      "gzipBytes": 155492
+    },
+    {
+      "file": "matches/globe-stage5-seed4-cyber-blitz-vs-drone-swarm.json",
+      "group": "Globe battles",
+      "title": "Globe · stage 5 · seed 4 · RED wins · cyber-blitz vs drone-swarm (T116)",
+      "seed": 4,
+      "red": "cyber-blitz",
+      "blue": "drone-swarm",
+      "winner": "red",
+      "turns": 116,
+      "bytes": 2127684,
+      "gzipBytes": 146291
+    },
+    {
+      "file": "matches/historical-normandy-seed3-red-wins.json",
+      "group": "Historical battles (flat map)",
+      "title": "Historical · Normandy landings (D-Day) · RED wins (T58)",
+      "seed": 1,
+      "red": "balanced",
+      "blue": "balanced",
+      "winner": "red",
+      "turns": 58,
+      "bytes": 288629,
+      "gzipBytes": 22913
+    },
+    {
       "file": "matches/1v1-laptop-vs-mac-seed4101.json",
       "title": "1v1 game 1 · warfront50 · seed 4101 · Windows (red) vs macOS (blue) → BLUE (T48) · macOS wins",
       "seed": 4101,
