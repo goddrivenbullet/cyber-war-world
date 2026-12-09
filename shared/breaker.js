@@ -62,7 +62,7 @@ function updateProgress(st, map, act, terr) {
   let progressed = false;
   if (m >= b.mHi + BRK.marginBand) { b.mHi = m; progressed = true; }
   if (m <= b.mLo - BRK.marginBand) { b.mLo = m; progressed = true; }
-  for (const s of ['red', 'blue']) if (dc[s] > b.dcHi[s]) { b.dcHi[s] = dc[s]; progressed = true; }
+  for (const s of ['red', 'blue']) if (dc[s] > b.dcHi[s]) { b.dcHi = { ...b.dcHi, [s]: dc[s] }; progressed = true; } // replace, never mutate (views/clones share it)
   if (progressed) { b.last = st.turn; b.terr = { ...terr }; if (b.level) st.log.push('Fighting resumes: stalemate pressure lifted'); b.level = 0; b.zoneR = null; return; }
   const stalled = st.turn - b.last;
   // Repeat stalls re-arm faster (N, N/2, N/4, min 8): the reset is immediate, but a match that keeps

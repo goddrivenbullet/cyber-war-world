@@ -1,0 +1,6 @@
+{"k":"us","sz":40,"W":40,"H":25,"hexKm":112.5,"dcs":17,"seed":1,"a":"ground","b":"cyber","depth":2,"winner":"blue","reason":"elimination","turns":67,"unitsAtEnd":104,"brk":0,"maxL":0,"msPerTurn":41.4,"totalS":2.8}
+{"k":"fractal","sz":60,"W":60,"H":37,"hexKm":75,"dcs":33,"seed":2,"a":"cyber","b":"ground","depth":2,"winner":"blue","reason":"elimination","turns":65,"unitsAtEnd":190,"brk":0,"maxL":0,"msPerTurn":73.3,"totalS":4.8}
+{"k":"fractal","sz":120,"W":120,"H":74,"hexKm":37.5,"dcs":97,"seed":2,"a":"cyber","b":"ground","depth":2,"winner":"draw","reason":"ceiling (anomaly)","turns":60,"unitsAtEnd":424,"brk":0,"maxL":0,"msPerTurn":428.8,"totalS":25.7}
+{"k":"planet","sz":160,"W":160,"H":99,"hexKm":250.5,"dcs":31,"seed":3,"a":"balanced","b":"ground","depth":2,"winner":"draw","reason":"ceiling (anomaly)","turns":60,"unitsAtEnd":815,"brk":0,"maxL":0,"msPerTurn":251.5,"totalS":15.1}
+{"k":"planet","sz":200,"W":200,"H":124,"hexKm":200.4,"dcs":31,"seed":5,"a":"ground","b":"cyber","depth":1,"winner":"draw","reason":"ceiling (anomaly)","turns":60,"unitsAtEnd":1028,"brk":0,"maxL":0,"msPerTurn":202.9,"totalS":12.2}
+{"k":"fractal","sz":200,"W":200,"H":124,"hexKm":22.5,"dcs":291,"seed":4,"a":"balanced","b":"cyber","depth":1,"winner":"draw","reason":"ceiling (anomaly)","turns":60,"unitsAtEnd":1447,"brk":0,"maxL":0,"msPerTurn":1691.5,"totalS":101.5}

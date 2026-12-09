@@ -4,7 +4,7 @@
 // the commander's fogged belief state against a modelled opponent; best evaluation wins.
 const R = require('./rules');
 const { prepareMap } = require('./gen');
-const { dist } = require('./hex');
+const { dist, within } = require('./hex');
 const DZ = require('./designs');
 const P = require('./physics');
 
@@ -32,7 +32,9 @@ function myDcs(st, side) { return st.dcs.map((d, i) => i).filter((i) => st.dcs[i
 function centroidTile(map, units, fallback) {
   if (!units.length) return fallback;
   let best = units[0].t, bd = 1e9;
-  for (const u of units) { const d = units.reduce((a, v) => a + dist(map.W, u.t, v.t), 0); if (d < bd) { bd = d; best = u.t; } }
+  // medoid; for big armies, candidates and the distance sum use an evenly spaced sample of 64 (O(n) instead of O(n^2))
+  const k = Math.max(1, Math.ceil(units.length / 64)), sample = k === 1 ? units : units.filter((_, i) => i % k === 0);
+  for (const u of sample) { const d = sample.reduce((a, v) => a + dist(map.W, u.t, v.t), 0); if (d < bd) { bd = d; best = u.t; } }
   return best;
 }
 function threatAt(st, map, side, t, r = 4) {
@@ -64,6 +66,9 @@ function planOrders(st, map, side, doc, macro) {
   const orders = { moves: [], cyber: [], strikes: [], builds: [] };
   const units = st.units.filter((u) => u.side === side && u.hp > 0);
   const enemies = st.units.filter((u) => u.side !== side && u.hp > 0);
+  // Spatial index: enemies within r of a tile (same result set as a full filter; callers sort with full tie-breaks).
+  const eAt = new Map(); for (const e of enemies) { const a = eAt.get(e.t); if (a) a.push(e); else eAt.set(e.t, [e]); }
+  const enemiesNear = (t, r) => { if ((2 * r + 3) * (2 * r + 1) > enemies.length * 4) return enemies.filter((x) => dist(map.W, x.t, t) <= r); const out = []; for (const v of within(map.W, map.H, t, r)) { const a = eAt.get(v); if (a) out.push(...a); } return out; };
   const ranks = macro.ranks || rankTargets(st, map, side);
   const focus = macro.focus ?? ranks.ground[0]?.i;
   const owned = myDcs(st, side);
@@ -87,7 +92,7 @@ function planOrders(st, map, side, doc, macro) {
   let k = 0;
   const rest = ground.filter((u) => !claimed.has(u.id)).sort((a, b) => (a.type === b.type ? a.id - b.id : a.type === 'armor' ? -1 : 1));
   for (const u of rest) {
-    const weakAdj = enemies.filter((e) => R.spec(st, e).ground && dist(map.W, e.t, u.t) === 1)
+    const weakAdj = enemiesNear(u.t, 1).filter((e) => R.spec(st, e).ground && e.t !== u.t)
       .sort((a, b) => a.hp - b.hp)[0];
     if (weakAdj && (R.spec(st, u).atk * u.hp) / (R.spec(st, weakAdj).atk * weakAdj.hp + 1) > 0.8) { orders.moves.push({ id: u.id, to: weakAdj.t }); continue; }
     let tgt = focus;
@@ -97,7 +102,7 @@ function planOrders(st, map, side, doc, macro) {
       const e = enemies.sort((a, b) => dist(map.W, a.t, u.t) - dist(map.W, b.t, u.t) || a.id - b.id)[0];
       if (e) { orders.moves.push({ id: u.id, to: e.t }); continue; }
       let best = -1, bd = 1e9; const foeId = R.SIDE_ID[R.OTHER[side]];
-      for (let t = 0; t < st.owner.length; t++) if (st.owner[t] === foeId) { const d = dist(map.W, u.t, t); if (d < bd || (d === bd && t < best)) { bd = d; best = t; } }
+      for (let R0 = 4; best < 0; R0 *= 2) { const big = R0 > map.W + map.H; for (const t of big ? st.owner.keys() : within(map.W, map.H, u.t, R0)) if (st.owner[t] === foeId) { const d = dist(map.W, u.t, t); if (d < bd || (d === bd && t < best)) { bd = d; best = t; } } if (big) break; } // nearest enemy tile (lowest index on ties), searched in growing windows
       if (best >= 0) orders.moves.push({ id: u.id, to: best });
       continue;
     }
@@ -111,17 +116,17 @@ function planOrders(st, map, side, doc, macro) {
     const move = S.orbital ? 0 : Math.floor(S.kmPerDay / hk);
     const range = S.air ? 1 + Math.floor(S.weaponKm / hk) : S.orbital ? Math.floor(Math.min(S.sensorKm, 2500) / hk) : Math.floor(S.weaponKm / hk);
     if (S.ground) { // ground artillery: add a strike to its existing order when something is in range
-      if (range >= 1 && S.atk > 0) { const e = enemies.filter((x) => dist(map.W, x.t, u.t) <= range).sort((a, b) => a.hp - b.hp || a.id - b.id)[0]; const mv = orders.moves.find((m) => m.id === u.id); if (e && mv && dist(map.W, u.t, e.t) > 1) { mv.strike = e.t; mv.to = u.t; } }
+      if (range >= 1 && S.atk > 0) { const e = enemiesNear(u.t, range).sort((a, b) => a.hp - b.hp || a.id - b.id)[0]; const mv = orders.moves.find((m) => m.id === u.id); if (e && mv && dist(map.W, u.t, e.t) > 1) { mv.strike = e.t; mv.to = u.t; } }
       continue;
     }
     if (S.naval) {
-      const e = enemies.filter((x) => dist(map.W, x.t, u.t) <= range + move).sort((a, b) => dist(map.W, a.t, u.t) - dist(map.W, b.t, u.t) || a.id - b.id)[0];
+      const e = enemiesNear(u.t, range + move).sort((a, b) => dist(map.W, a.t, u.t) - dist(map.W, b.t, u.t) || a.id - b.id)[0];
       const tgtT = e ? e.t : focus != null ? map.dcs[focus].t : null; if (tgtT == null) continue;
-      let best = u.t, bd = 1e9; for (let t = 0; t < map.W * map.H; t++) if (map.terrain[t] === '.' && dist(map.W, u.t, t) <= move) { const d = Math.abs(dist(map.W, t, tgtT) - Math.max(1, range)); if (d < bd) { bd = d; best = t; } }
+      let best = u.t, bd = 1e9; for (const t of within(map.W, map.H, u.t, move)) if (map.terrain[t] === '.') { const d = Math.abs(dist(map.W, t, tgtT) - Math.max(1, range)); if (d < bd) { bd = d; best = t; } }
       orders.moves.push({ id: u.id, to: best, ...(e ? { strike: e.t } : {}) });
       continue;
     }
-    const e = enemies.filter((x) => dist(map.W, x.t, u.t) <= range + move && !R.spec(st, x).cyber).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];
+    const e = enemiesNear(u.t, range + move).filter((x) => !R.spec(st, x).cyber).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];
     if (e) {
       const d = dist(map.W, u.t, e.t);
       orders.moves.push({ id: u.id, to: S.orbital || d <= range ? u.t : stepToward(map, u.t, e.t, d - range), strike: e.t });
@@ -269,7 +274,7 @@ function decideCore(belief, map, side, doc, depth, width, hint, oppDoc, eng = {}
   if (depth <= 0 || macros.length === 1) return { orders: planOrders(belief, map, side, doc, { ...macros[0], ranks, ...eng }), macro: macros[0], score: 0 };
   let best = null;
   for (const m of macros) {
-    let sim = R.clone(belief); sim.maxTurns = belief.maxTurns;
+    let sim = R.clone(belief); sim.maxTurns = belief.maxTurns; sim._sim = true; sim._quietCeiling = true;
     let first = null;
     for (let d = 0; d < depth && !sim.winner; d++) {
       const mine = planOrders(sim, map, side, doc, m);

@@ -4,7 +4,7 @@ const MV = require('./movement');
 // for a given seed. ALL "hacking" here is a simulated game mechanic.
 const { zetaRng } = require('./zeta');
 const { prepareMap } = require('./gen');
-const { dist } = require('./hex');
+const { dist, cube, within } = require('./hex');
 const BK = require('./breaker');
 
 const SIDES = ['red', 'blue'];
@@ -94,10 +94,7 @@ function supplyMap(st, map, side) {
 function visibility(st, map, side) {
   const vis = new Uint8Array(map.W * map.H);
   const bonus = Math.floor(dcCount(st, side) / 3) + (st.sides[side].recon > 0 ? 2 : 0);
-  const mark = (t0, r) => {
-    const seen = new Set([t0]); let frontier = [t0]; vis[t0] = 1;
-    for (let k = 0; k < r; k++) { const nx = []; for (const t of frontier) for (const v of map._prep.nb[t]) if (!seen.has(v)) { seen.add(v); vis[v] = 1; nx.push(v); } frontier = nx; }
-  };
+  const mark = (t0, r) => { for (const v of within(map.W, map.H, t0, r)) vis[v] = 1; }; // hex ball of radius r (same set as the old grid BFS)
   const hk = hexKmOf(map);
   for (const u of st.units) if (u.side === side && u.hp > 0) { const sp = spec(st, u); mark(u.t, (sp.orbital ? Math.floor(sp.sensorKm / hk) : 2 + Math.floor(sp.sensorKm / hk) + (sp.air ? 2 : 0)) + bonus); }
   map.dcs.forEach((d, i) => { if (st.dcs[i].owner === SIDE_ID[side]) mark(d.t, 3 + bonus); });
@@ -140,26 +137,57 @@ function clone(st) {
     sides: { red: { ...st.sides.red }, blue: { ...st.sides.blue } }, events: [], log: [] };
 }
 
-// Shortest path (Dijkstra-lite over small costs) avoiding enemy ground units except the goal.
+// Shortest path: A* over a bucket queue (integer terrain costs, admissible hex-distance heuristic, so
+// the path cost equals Dijkstra's). Search arrays are reused per map (generation stamps), so a turn
+// with hundreds of moves does not allocate. Enemy ground units block except at the goal.
+function pathPrep(map) {
+  const P = map._prep; if (P.cubeQ) return P;
+  const N = map.W * map.H; P.cubeQ = new Int32Array(N); P.cubeR = new Int32Array(N);
+  for (let t = 0; t < N; t++) { const c = cube(map.W, t); P.cubeQ[t] = c[0]; P.cubeR[t] = c[2]; }
+  P.pPrev = new Int32Array(N); P.pCost = new Int32Array(N); P.pStamp = new Int32Array(N); P.pGen = 0;
+  return P;
+}
+function hexDist(P, a, b) { const dq = P.cubeQ[a] - P.cubeQ[b], dr = P.cubeR[a] - P.cubeR[b]; return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr)); }
+// AI look-ahead states (st._sim) reuse paths found earlier for the same start, goal, movement mode and
+// side, as long as no enemy ground unit now sits on the path; real turns always search exactly.
 function pathTo(st, map, unit, goal, occ) {
   if (unit.t === goal) return [];
-  const N = map.W * map.H, prev = new Int32Array(N).fill(-1), cost = new Float32Array(N).fill(1e9);
+  if (!st._sim) return pathSearch(st, map, unit, goal, occ);
+  const sp = spec(st, unit), mode = sp.air || sp.orbital ? 'a' : sp.naval ? 'n' : 'g';
+  const P = map._prep, cache = P.pathCache || (P.pathCache = new Map());
+  const key = unit.t + ':' + goal + ':' + mode + (mode === 'g' ? unit.side : '');
+  const hit = cache.get(key);
+  if (hit !== undefined) {
+    if (mode !== 'g' || !occ) return hit.slice();
+    let ok = true; for (let i = 0; i < hit.length - 1; i++) { const o = occ.get(hit[i]); if (o && o.side !== unit.side) { ok = false; break; } }
+    if (ok) return hit.slice();
+  }
+  const p = pathSearch(st, map, unit, goal, occ);
+  if (cache.size > 50000) cache.clear();
+  if (p) cache.set(key, p.slice()); return p; // no-path results are not cached (blockers move)
+}
+function pathSearch(st, map, unit, goal, occ) {
+  const P = pathPrep(map), prev = P.pPrev, cost = P.pCost, stamp = P.pStamp;
+  const gen = ++P.pGen; if (gen > 2e9) { stamp.fill(0); P.pGen = 1; }
   const sp = spec(st, unit), air = sp.air || sp.orbital, naval = sp.naval;
   if (naval && map.terrain[goal] !== '.') return null;
-  const buckets = [[unit.t]]; cost[unit.t] = 0;
-  for (let c = 0; c < buckets.length; c++) {
-    for (const t of buckets[c] || []) {
-      if (cost[t] < c) continue;
-      if (t === goal) { const p = []; let x = goal; while (x !== unit.t) { p.push(x); x = prev[x]; } return p.reverse(); }
-      for (const v of map._prep.nb[t]) {
-        if (naval ? map.terrain[v] !== '.' : (!air && map.terrain[v] === '.')) continue;
-        const o = !naval && occ && occ.get(v);
-        if (!air && o && o.side !== unit.side && v !== goal) continue;
-        const nc = c + (air || naval ? 1 : TERRAIN[map.terrain[v]].cost);
-        if (nc < cost[v]) { cost[v] = nc; prev[v] = t; (buckets[nc] ||= []).push(v); }
+  const T = map.terrain, nb = P.nb, start = unit.t;
+  const buckets = []; const h0 = hexDist(P, start, goal); buckets[h0] = [start]; stamp[start] = P.pGen; cost[start] = 0;
+  for (let f = h0; f < buckets.length; f++) {
+    const bk = buckets[f]; if (!bk) continue;
+    for (let i = 0; i < bk.length; i++) {
+      const t = bk[i], c = cost[t];
+      if (c + hexDist(P, t, goal) !== f) continue; // stale entry
+      if (t === goal) { const p = []; let x = goal; while (x !== start) { p.push(x); x = prev[x]; } return p.reverse(); }
+      if (c > 400) continue;
+      for (const v of nb[t]) {
+        if (naval ? T[v] !== '.' : (!air && T[v] === '.')) continue;
+        if (!air && !naval && occ && v !== goal) { const o = occ.get(v); if (o && o.side !== unit.side) continue; }
+        const nc = c + (air || naval ? 1 : TERRAIN[T[v]].cost);
+        if (stamp[v] !== P.pGen || nc < cost[v]) { stamp[v] = P.pGen; cost[v] = nc; prev[v] = t; (buckets[nc + hexDist(P, v, goal)] ||= []).push(v); }
       }
     }
-    if (c > 400) break;
+    buckets[f] = null;
   }
   return null;
 }
@@ -257,7 +285,8 @@ function resolveTurn(st, map, orders) {
   }
 
   // 2) Missile strikes (stockpile) — precision fires on a visible tile.
-  for (const s of SIDES) for (const m of O[s].strikes || []) {
+  const init = (st.turn + (st.seed & 1)) % 2 ? ['red', 'blue'] : ['blue', 'red']; // same alternating initiative as movement
+  for (const s of init) for (const m of O[s].strikes || []) {
     if (st.sides[s].missiles <= 0) break;
     st.sides[s].missiles--;
     const target = groundAt(st, m.t) || st.units.find((u) => u.t === m.t && u.hp > 0);
@@ -275,11 +304,12 @@ function resolveTurn(st, map, orders) {
   const first = (st.turn + (st.seed & 1)) % 2 ? 'red' : 'blue'; // initiative alternates; seed picks who starts
   const queues = { red: (O.red.moves || []).slice(), blue: (O.blue.moves || []).slice() };
   const moved = new Set();
+  const byId = new Map(); for (const u of st.units) byId.set(u.side + u.id, u);
   let turnSide = first;
   while (queues.red.length || queues.blue.length) {
     if (!queues[turnSide].length) turnSide = OTHER[turnSide];
     const qs = turnSide, mv = queues[qs].shift(); turnSide = OTHER[turnSide];
-    const unit = mv && st.units.find((x) => x.id === mv.id && x.side === qs);
+    const unit = mv && byId.get(qs + mv.id);
     if (!unit || unit.hp <= 0 || moved.has(unit.id)) continue;
     moved.add(unit.id);
     const S = spec(st, unit);

@@ -41,13 +41,22 @@ function generateMap(opts = {}) {
   const kind = opts.kind || 'us';
   const size = Math.max(16, Math.min(400, opts.size | 0 || DEFAULT_SIZE));
   const seed = (opts.seed ?? 1) >>> 0;
-  if (kind !== 'fractal') return genUS(size, seed);
+  if (opts.swapHomes) { // same world, red and blue start on each other's side (fairness batches, mirror games)
+    const m = generateMap({ ...opts, swapHomes: false });
+    for (const d of m.dcs) if (d.home) d.home = d.home === 'red' ? 'blue' : 'red';
+    m.homeRegions = { red: m.homeRegions.blue, blue: m.homeRegions.red }; m.swapped = true;
+    return m;
+  }
+  if (kind !== 'fractal' && kind !== 'planet') return genUS(size, seed);
   const clampN = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : d);
   // Tunable fractal parameters (AI map builders pick these; all clamped, defaults reproduce the original maps).
   const params = { landRatio: clampN(opts.landRatio, 0.35, 0.75, 0.5), roughness: clampN(opts.roughness, 0.3, 1.6, 1), zetaOffset: Math.floor(clampN(opts.zetaOffset, 0, 900, 0)),
     dcCount: opts.dcCount ? Math.floor(clampN(opts.dcCount, 5, 61, 9)) : 0 };
-  const m = genFractal(size, seed, { ...opts, dcCount: params.dcCount, params });
+  const m = genFractal(size, seed, { ...opts, dcCount: params.dcCount, params, planet: kind === 'planet' });
   m.params = { size, seed, ...params, dcCount: m.dcs.length };
+  // Planet: a whole-world map (equirectangular strip, no edge falloff); hexes are Earth's
+  // circumference / width across, so movement in km/day takes proportionally more turns.
+  if (kind === 'planet') { m.kind = 'planet'; m.hexKm = +(40075 / m.W).toFixed(1); }
   return m;
 }
 
@@ -109,9 +118,14 @@ function genFractal(W, seed, opts) {
   for (let t = 0; t < W * H; t++) {
     const [x, y] = center(W, t); const u = x / pxW, v = y / pxH;
     const edge = Math.min(u, 1 - u, v, 1 - v) * 2; // 0 at border, 1 at centre
-    const h = noise(u * 3, v * 3) * 0.9 + Math.min(1, edge * 2.2) * 0.75 - (0.42 + (0.5 - P.landRatio) * 0.9);
-    land.push(h > 0 ? 1 : 0);
+    const h = opts.planet
+      ? noise(u * 4, v * 4) + (Math.min(1, edge * 5) - 1) * 0.5 // land anywhere, seas at the poles and the date line
+      : noise(u * 3, v * 3) * 0.9 + Math.min(1, edge * 2.2) * 0.75 - (0.42 + (0.5 - P.landRatio) * 0.9);
+    land.push(h);
   }
+  // fractal: land where h > 0; planet: the top (landRatio + 10%) of the height field, so the land share is fixed
+  const cut = opts.planet ? [...land].sort((a, b) => b - a)[Math.floor(land.length * Math.min(0.85, P.landRatio + 0.1))] : 0;
+  land = land.map((h) => (h > cut ? 1 : 0));
   land = largestComponent(W, H, land);
   const landTiles = []; land.forEach((l, t) => l && landTiles.push(t));
   const terrain = land.map((l, t) => {
@@ -139,6 +153,7 @@ function genFractal(W, seed, opts) {
   const regionNames = seeds.map((s0, i) => 'Shell ' + shellOf(s0) + ' / Sector ' + String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : ''));
   const region = land.map((l, t) => { if (!l) return -1; let bi = 0, bd = 1e9; seeds.forEach((s, i) => { const d = dist(W, s, t); if (d < bd) { bd = d; bi = i; } }); return bi; });
   let dcCount = (opts.dcCount | 0) || Math.max(7, Math.round(landTiles.length / 40));
+  if (opts.planet && !(opts.dcCount | 0)) dcCount = Math.min(dcCount, 31); // planet: strategic sites only, not one per 40 hexes
   if (dcCount % 2 === 0) dcCount++;
   // Datacenters sit on the research team's zeta "zero wheel": zero n goes on the prime spoke
   // nearest 360*frac(t_n) at radius t_n/t_max. The seed picks which zeros are used.
