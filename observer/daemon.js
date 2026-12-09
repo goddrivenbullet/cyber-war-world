@@ -72,7 +72,7 @@ async function benchmark(g, id) {
   for (const d of others) { const r = await duel(g, { kind: 'arena', doctrine: d }, half, 'bench'); gw += r.wr * r.n; gn += r.n; per[d] = +r.wr.toFixed(3); }
   S.bench += gn;
   const avgTurns = Math.round(best.rs.reduce((a, r) => a + r.turns, 0) / best.rs.length);
-  return { id, gen: S.gen, t: new Date().toISOString(), genome: g.name, wrBest: +best.wr.toFixed(3), nBest: best.n, wrGauntlet: +(gw / gn).toFixed(3), nGauntlet: gn, perOpponent: per, avgTurns, buildTurns: buildTurns() };
+  return { id, epoch: S.epoch || 0, rules: S.rulesHash, gen: S.gen, t: new Date().toISOString(), genome: g.name, wrBest: +best.wr.toFixed(3), nBest: best.n, wrGauntlet: +(gw / gn).toFixed(3), nGauntlet: gn, perOpponent: per, avgTurns, buildTurns: buildTurns() };
 }
 function imitationGenome() {
   // Learn from the live arena: copy the opening of a recent live winner that has not been tried yet.
@@ -131,7 +131,7 @@ async function checkpoint() {
   const file = P('checkpoints', 'ckpt-' + String(id).padStart(4, '0') + '.json');
   writeJ(file, { ...res, genome: g, counters: db.counters() }); res.file = path.basename(file);
   S.checkpoints.push(res); S.hall.push(g); if (S.hall.length > 6) S.hall.shift();
-  const bestSoFar = S.checkpoints.reduce((a, c) => (!a || c.wrBest > a.wrBest || (c.wrBest === a.wrBest && c.wrGauntlet > a.wrGauntlet) ? c : a), null);
+  const bestSoFar = S.checkpoints.filter((c) => (c.epoch || 0) === (S.epoch || 0)).reduce((a, c) => (!a || c.wrBest > a.wrBest || (c.wrBest === a.wrBest && c.wrGauntlet > a.wrGauntlet) ? c : a), null);
   if (bestSoFar === res) writeJ(P('champion.json'), { mode: 'normal (physics-bounded, fair rules)', checkpoint: id, ...res, genome: g, counters: db.counters() });
   log('CHECKPOINT', id, g.name, 'vs arena-best', S.arenaBest.doctrine, res.wrBest, 'gauntlet', res.wrGauntlet);
   return res;
@@ -161,7 +161,7 @@ function report(phase) {
   const ck = S.checkpoints, first = ck[0], last = ck[ck.length - 1];
   const status = { updated: new Date().toISOString(), phase, pid: process.pid, workers: C.workers, generation: S.gen, selfPlayGames: S.selfplay, benchmarkGames: S.bench,
     liveMatchesObserved: db.a.live.n, feed: { url: C.feed, polls: feed.ok, lastError: feed.lastErr, score: feed.score && { red: feed.score.redWins, blue: feed.score.blueWins, matches: feed.score.matches } },
-    arenaBest: S.arenaBest, checkpoints: ck.map((c) => ({ id: c.id, gen: c.gen, wrBest: c.wrBest, wrGauntlet: c.wrGauntlet, n: c.nBest + '/' + c.nGauntlet, genome: c.genome })),
+    arenaBest: S.arenaBest, epoch: S.epoch || 0, rules: S.rulesHash, checkpoints: ck.map((c) => ({ id: c.id, epoch: c.epoch || 0, note: c.note, gen: c.gen, wrBest: c.wrBest, wrGauntlet: c.wrGauntlet, n: c.nBest + '/' + c.nGauntlet, genome: c.genome })),
     llm: S.llm, model: C.model, bossUNBOUND: { games: S.boss.games, wins: S.boss.wins, note: 'separate boss mode, beyond physics, excluded from fair stats' }, db: db.brief(), lastError: S.lastErr };
   writeJ(P('status.json'), status);
   const L = [];
@@ -169,14 +169,34 @@ function report(phase) {
   L.push('- Self-play games: ' + S.selfplay + ' | benchmark games: ' + S.bench + ' | live arena matches observed: ' + db.a.live.n + ' (feed polls ' + feed.ok + (feed.lastErr ? ', last error: ' + feed.lastErr : '') + ')');
   if (S.arenaBest) L.push('- Arena best commander (headless round robin): **' + S.arenaBest.doctrine + '** ' + JSON.stringify(S.arenaBest.table));
   L.push('- Local analyst (' + C.model + '): ' + S.llm.ok + '/' + S.llm.calls + ' analyses, last ' + S.llm.last, '- Build-phase turns used (learned from live): ' + buildTurns(), '');
-  L.push('## Fair win rate by checkpoint (normal mode, same physics as everyone)', '', '| ckpt | gen | vs arena best | vs all arena commanders | genome |', '|---|---|---|---|---|');
-  for (const c of ck) L.push('| ' + c.id + ' | ' + c.gen + ' | ' + (100 * c.wrBest).toFixed(0) + '% (n=' + c.nBest + ') | ' + (100 * c.wrGauntlet).toFixed(0) + '% (n=' + c.nGauntlet + ') | ' + c.genome + ' |');
-  if (first && last && ck.length > 1) L.push('', 'Change since checkpoint 0: ' + ((last.wrBest - first.wrBest) * 100).toFixed(0) + ' points vs arena best.');
+  L.push('## Fair win rate by checkpoint (normal mode, same physics as everyone)', '', '| ckpt | rules epoch | gen | vs arena best | vs all arena commanders | genome |', '|---|---|---|---|---|---|');
+  for (const c of ck) L.push('| ' + c.id + ' | ' + (c.epoch || 0) + ' | ' + c.gen + ' | ' + (100 * c.wrBest).toFixed(0) + '% (n=' + c.nBest + ') | ' + (100 * c.wrGauntlet).toFixed(0) + '% (n=' + c.nGauntlet + ') | ' + c.genome + (c.note ? ' (' + c.note + ')' : '') + ' |');
+  const ep = ck.filter((c) => (c.epoch || 0) === (S.epoch || 0)), e0 = ep[0], e1 = ep[ep.length - 1];
+  if (e0 && e1 && ep.length > 1) L.push('', 'Change within the current rules epoch (' + (S.epoch || 0) + '): ' + ((e1.wrBest - e0.wrBest) * 100).toFixed(0) + ' points vs arena best (ckpt ' + e0.id + ' -> ' + e1.id + ').');
   const champ = readJ(P('champion.json'), null);
   if (champ) L.push('', '## Champion (ckpt ' + champ.checkpoint + ')', '', JSON.stringify(champ.genome));
   const b = db.brief(); L.push('', '## Strategy database', '', 'Matches: ' + b.matches + ' ' + JSON.stringify(b.bySrc), '', 'Opening classes (win rate): ' + b.classes.map((c) => c.name + ' ' + (100 * c.wr).toFixed(0) + '% (n=' + c.n + ')').join(', '), '', 'Best layouts: ' + b.layouts.map((c) => c.name + ' ' + (100 * c.wr).toFixed(0) + '%').join(', '), '', 'Learned counters for: ' + Object.keys(b.counters).join(', '));
   L.push('', '## BOSS MODE (UNBOUND: beyond physics, NOT fair, excluded from all stats above)', '', 'Games ' + S.boss.games + ', Overmind wins ' + S.boss.wins);
   fs.writeFileSync(P('summary.md'), L.join('\n') + '\n');
+}
+// Rules fingerprint: when the shared rules change (git pull), the old benchmarks no longer apply, so a new epoch
+// starts: re-find the arena's best commander and re-benchmark the arena-level genome and the current champion.
+function rulesHash() { const h = require('crypto').createHash('sha1'); for (const f of ['rules', 'ai', 'designs', 'physics', 'gen', 'orders', 'breaker']) { try { h.update(fs.readFileSync(path.join(__dirname, '..', 'shared', f + '.js'))); } catch (e) { /* */ } } return h.digest('hex').slice(0, 10); }
+async function newEpochIfRulesChanged() {
+  const h = rulesHash(); if (S.rulesHash === h) return;
+  // (state from before fingerprinting: its checkpoints are epoch 0 on unknown older rules, so this is a change too)
+  const had = S.checkpoints.length > 0; for (const c of S.checkpoints) if (c.epoch == null) { c.epoch = 0; c.rules = S.rulesHash || 'pre-fingerprint'; }
+  S.rulesHash = h; if (!had) return;
+  S.epoch = (S.epoch || 0) + 1; log('RULES CHANGED -> epoch', S.epoch, h);
+  S.arenaBest = await findArenaBest(); log('arena best', JSON.stringify(S.arenaBest));
+  const base = await benchmark(OM.baseGenome(), S.checkpoints.length); base.note = 'epoch baseline (arena level)'; S.checkpoints.push(base);
+  writeJ(P('checkpoints', 'ckpt-' + String(base.id).padStart(4, '0') + '.json'), { ...base, genome: OM.baseGenome() });
+  const champ = readJ(P('champion.json'), null);
+  if (champ && champ.genome) { const c = await benchmark(champ.genome, S.checkpoints.length); c.note = 'previous champion re-measured on new rules'; S.checkpoints.push(c);
+    writeJ(P('checkpoints', 'ckpt-' + String(c.id).padStart(4, '0') + '.json'), { ...c, genome: champ.genome, counters: db.counters() });
+    writeJ(P('champion.json'), { mode: 'normal (physics-bounded, fair rules)', checkpoint: c.id, ...c, genome: champ.genome, counters: db.counters() }); }
+  for (const p of S.pop || []) p.fit = null;
+  report('new rules epoch ' + S.epoch);
 }
 async function main() {
   log('OVERMIND starting', JSON.stringify({ ...C, home: HOME }));
@@ -184,9 +204,10 @@ async function main() {
   for (;;) {
     try {
       if (Date.now() - lastFeed > C.feedEveryS * 1000) { lastFeed = Date.now(); const got = await feed.poll(); if (got) log('observed', got, 'live matches'); }
+      if (S.arenaBest && S.checkpoints.length) await newEpochIfRulesChanged();
       if (!S.arenaBest) { report('finding the arena best commander'); S.arenaBest = await findArenaBest(); log('arena best', JSON.stringify(S.arenaBest)); report('baseline'); }
       if (!S.checkpoints.length) { S.pop = S.pop || EV.initialPopulation(C.pop, 42).map((g) => ({ g, fit: null })); const g0 = OM.baseGenome();
-        const res = await benchmark(g0, 0); writeJ(P('checkpoints', 'ckpt-0000.json'), { ...res, genome: g0 }); res.file = 'ckpt-0000.json'; S.checkpoints.push(res); writeJ(P('champion.json'), { mode: 'normal', checkpoint: 0, ...res, genome: g0, counters: {} }); report('checkpoint 0'); }
+        S.rulesHash = rulesHash(); const res = await benchmark(g0, 0); writeJ(P('checkpoints', 'ckpt-0000.json'), { ...res, genome: g0 }); res.file = 'ckpt-0000.json'; S.checkpoints.push(res); writeJ(P('champion.json'), { mode: 'normal', checkpoint: 0, ...res, genome: g0, counters: {} }); report('checkpoint 0'); }
       // be polite: if the Mac is busy with other things, back off
       const load = os.loadavg()[0], ncpu = os.cpus().length;
       if (load > ncpu * 0.9) { report('paused (Mac busy, load ' + load.toFixed(1) + ')'); await sleep(60000); continue; }
