@@ -1,0 +1,46 @@
+{
+ "note": "node tools/globe-perf.js <stage> 1 4 2 8 on the shared 8-core box under load avg ~9 (other agents' batches running), so absolute times are pessimistic; budget = 80% x 1800 ms",
+ "stage5": {
+  "cells": 7842,
+  "units": 209,
+  "search": "2x8",
+  "serialMs": {
+   "n": 24,
+   "mean": 882,
+   "p50": 834,
+   "max": 3020
+  },
+  "parallelMs": {
+   "n": 24,
+   "mean": 587,
+   "p50": 528,
+   "max": 1486
+  },
+  "workers": 4,
+  "rungsReached": {
+   "1x2": 1,
+   "2x8": 23
+  }
+ },
+ "flat50": {
+  "cells": 2500,
+  "units": 160,
+  "search": "2x8",
+  "serialMs": {
+   "n": 24,
+   "mean": 335,
+   "p50": 177,
+   "max": 1978
+  },
+  "parallelMs": {
+   "n": 24,
+   "mean": 218,
+   "p50": 139,
+   "max": 1085
+  },
+  "workers": 4,
+  "rungsReached": {
+   "2x8": 24
+  }
+ }
+}
