@@ -1,0 +1,425 @@
+{
+ "id": "agincourt",
+ "name": "Agincourt",
+ "seed": 1415,
+ "turnLimit": 700,
+ "reinforce": {
+  "blue": {
+   "perTurn": 3,
+   "until": 30
+  }
+ },
+ "weakerSide": "blue",
+ "historicalWinner": "blue",
+ "map": {
+  "kind": "grid",
+  "hexKm": 5,
+  "turnDays": 0.06,
+  "terrain": [
+   "...ppupppppppppppp",
+   "..pppppppppppppppp",
+   "..pppppppppppppppp",
+   ".ppppppppppppppppp",
+   ".ppppppppppppppppp",
+   ".ppppppppppppppppp",
+   ".ppppppppppppppppp",
+   ".ppppppppppppppppp",
+   ".pppppppppmmpppppp",
+   ".pppmmmmmmmmmmpppp",
+   ".pmmmmmppppppmmmpp",
+   ".pmpppppppppppmmpp",
+   ".pppppppuffppppppp",
+   "ppppppffufpppppppp",
+   ".ppppffffupppppppp",
+   "pppppffupppupppppp",
+   ".ppppffffppppppppp",
+   "ppppppfppppppppppp",
+   ".ppppppppppppppppp",
+   ".ppppppppppppppppp",
+   ".ppppppppppppppppp",
+   ".ppppppppppppppppp"
+  ],
+  "ownership": [
+   "...rr.rrrrrrrrrrrr",
+   "..rrrrrrrrrrrrrrrr",
+   "..rrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   "rrrrrrrbbbbrrrrrrr",
+   ".rrrrrrbbbbrrrrrrr",
+   "rrrrrrrrbbbrrrrrrr",
+   ".rrrrrrbbbbrrrrrrr",
+   "rrrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr",
+   ".rrrrrrrrrrrrrrrrr"
+  ],
+  "regionNames": [
+   "Ternoise valley",
+   "Azincourt",
+   "Boulonnais",
+   "Calaisis",
+   "Artois",
+   "Somme"
+  ],
+  "regionGrid": [
+   "...dddddddddddeeee",
+   "..dddddddddddeeeee",
+   "..dddddddddddeeeee",
+   ".cccdddddddeeeeeee",
+   ".cccccdddddeeeeeee",
+   ".ccccccdddeeeeeeee",
+   ".ccccccccdeeeeeeee",
+   ".cccccccbeeeeeeeee",
+   ".cccccccbbeeeeeeee",
+   ".cccccbbbbeeeeeeee",
+   ".cccccbbbbbeeeeeee",
+   ".cccbbbbbbbeeeeeee",
+   ".cccbbbbbbbbeeeeee",
+   "ccbbbbbbbbaaeeeeee",
+   ".fffbbbaaaaaaaeeee",
+   "fffffaaaaaaaaaeeee",
+   ".ffffffaaaaaaaaeee",
+   "fffffffaaaaaaaaaee",
+   ".ffffffffaaaaaaaae",
+   ".ffffffffaaaaaaaae",
+   ".ffffffffffaaaaaaa",
+   ".ffffffffffaaaaaaa"
+  ],
+  "datacenters": [
+   {
+    "name": "Maisoncelle (English camp)",
+    "at": [
+     8,
+     13
+    ],
+    "owner": "blue",
+    "capital": true,
+    "fw": 18,
+    "ids": 2
+   },
+   {
+    "name": "Blangy ford (Ternoise)",
+    "at": [
+     9,
+     14
+    ],
+    "owner": "blue"
+   },
+   {
+    "name": "Azincourt (French camp)",
+    "at": [
+     8,
+     12
+    ],
+    "owner": "red",
+    "capital": true,
+    "fw": 18,
+    "ids": 2
+   },
+   {
+    "name": "Hesdin",
+    "at": [
+     7,
+     15
+    ],
+    "owner": "red"
+   },
+   {
+    "name": "Saint-Pol (Constable d'Albret)",
+    "at": [
+     11,
+     15
+    ],
+    "owner": "red"
+   },
+   {
+    "name": "Calais",
+    "at": [
+     5,
+     0
+    ],
+    "fw": 24,
+    "ids": 2
+   }
+  ],
+  "geo": {
+   "lon0": 1.5,
+   "lat0": 50.98,
+   "widthKm": 90,
+   "heightKm": 95
+  }
+ },
+ "forces": {
+  "red": [
+   {
+    "type": "armor",
+    "at": [
+     8,
+     11
+    ],
+    "name": "French men-at-arms (vanguard and second line) 1"
+   },
+   {
+    "type": "armor",
+    "at": [
+     7,
+     11
+    ],
+    "name": "French men-at-arms (vanguard and second line) 2"
+   },
+   {
+    "type": "armor",
+    "at": [
+     9,
+     11
+    ],
+    "name": "French men-at-arms (vanguard and second line) 3"
+   },
+   {
+    "type": "armor",
+    "at": [
+     7,
+     12
+    ],
+    "name": "French men-at-arms (vanguard and second line) 4"
+   },
+   {
+    "type": "inf",
+    "at": [
+     8,
+     10
+    ],
+    "name": "Crossbowmen and levies 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     9,
+     10
+    ],
+    "name": "Crossbowmen and levies 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     7,
+     10
+    ],
+    "name": "Crossbowmen and levies 3"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     10,
+     11
+    ],
+    "name": "Mounted wings (Clignet, Vendome) 1"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     10,
+     10
+    ],
+    "name": "Mounted wings (Clignet, Vendome) 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     6,
+     11
+    ],
+    "name": "French artillery and bombards"
+   }
+  ],
+  "blue": [
+   {
+    "type": "armor",
+    "at": [
+     9,
+     13
+    ],
+    "name": "English men-at-arms (dismounted) 1"
+   },
+   {
+    "type": "armor",
+    "at": [
+     9,
+     12
+    ],
+    "name": "English men-at-arms (dismounted) 2"
+   },
+   {
+    "type": "armor",
+    "at": [
+     8,
+     14
+    ],
+    "name": "English men-at-arms (dismounted) 3"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     7,
+     13
+    ],
+    "name": "Longbow archers (wings) 1"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     8,
+     15
+    ],
+    "name": "Longbow archers (wings) 2"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     10,
+     14
+    ],
+    "name": "Longbow archers (wings) 3"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     7,
+     14
+    ],
+    "name": "Longbow archers (wings) 4"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     9,
+     15
+    ],
+    "name": "Longbow archers (wings) 5"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     10,
+     12
+    ],
+    "name": "Longbow archers (wings) 6"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     10,
+     13
+    ],
+    "name": "Longbow archers (wings) 7"
+   },
+   {
+    "type": "inf",
+    "at": [
+     9,
+     16
+    ],
+    "name": "English retinues and baggage guard"
+   }
+  ]
+ },
+ "objectives": [
+  {
+   "type": "capture",
+   "side": "blue",
+   "dcs": [
+    5
+   ],
+   "note": "Break through to Calais"
+  },
+  {
+   "type": "capture",
+   "side": "red",
+   "dcs": [
+    0
+   ],
+   "note": "Storm the English camp"
+  }
+ ],
+ "victory": [
+  {
+   "type": "elimination"
+  },
+  {
+   "type": "hold_by_turn",
+   "side": "blue",
+   "dcs": [
+    5
+   ],
+   "turn": 400
+  },
+  {
+   "type": "hold_by_turn",
+   "side": "red",
+   "dcs": [
+    0,
+    1
+   ],
+   "turn": 400
+  },
+  {
+   "type": "hold_until",
+   "side": "blue",
+   "dcs": [
+    0
+   ],
+   "turn": 25
+  }
+ ],
+ "hist": {
+  "era": "Medieval",
+  "year": 1415,
+  "date": "25 October 1415 (Saint Crispin's Day)",
+  "location": "Azincourt, Pas-de-Calais, France (50.46 N, 2.14 E)",
+  "commanders": {
+   "red": "Charles d'Albret, Constable of France (killed), Duke of Alencon (killed)",
+   "blue": "Henry V of England, with Gloucester, York (killed) and Suffolk (killed)"
+  },
+  "sides": {
+   "red": {
+    "name": "Kingdom of France",
+    "short": "France"
+   },
+   "blue": {
+    "name": "Kingdom of England",
+    "short": "England"
+   }
+  },
+  "strength": {
+   "red": "14,000-15,000 (up to 25,000 counting armed servants)",
+   "blue": "6,000-8,100, about 5/6 archers"
+  },
+  "casualties": {
+   "red": "about 6,000 killed, 700-2,200 captured",
+   "blue": "up to 600 killed"
+  },
+  "outcome": "English victory. On a narrow, muddy field between woods the outnumbered English and Welsh longbowmen and dismounted men-at-arms broke the French assault, the start of 14 years of English dominance.",
+  "blurb": "Saint Crispin's Day, 1415. Henry V's exhausted English army, marching for Calais, is blocked by a French host two or three times its size. On a muddy field squeezed between two woods, the longbow decides the day.",
+  "translation": [
+   "Dismounted English men-at-arms and French men-at-arms -> armor",
+   "English and Welsh longbow archers -> ifv (very high rate of aimed fire at short range)",
+   "Crossbowmen, levies and baggage guards -> inf",
+   "Mounted wings -> ifv",
+   "Bombards -> spg"
+  ],
+  "sources": [
+   "https://en.wikipedia.org/wiki/Battle_of_Agincourt"
+  ]
+ },
+ "historicalOutcome": "English victory. On a narrow, muddy field between woods the outnumbered English and Welsh longbowmen and dismounted men-at-arms broke the French assault, the start of 14 years of English dominance."
+}

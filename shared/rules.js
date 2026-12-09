@@ -17,6 +17,8 @@ const UNIT = DZ.BASE;
 // Stats of a unit's design: the owning side's library, else a starting design.
 function spec(st, u) { const l = st.lib && st.lib[u.side]; const d = l && l[u.d]; return (d && d.s) || DZ.BASE[u.d] || DZ.BASE[u.type] || DZ.BASE.inf; }
 const hexKmOf = (map) => map.hexKm || MV.hexKm(map.W);
+// Days per turn: 1 unless a scenario map sets map.turnDays (historical scenarios shorten the turn so modern speeds suit a battlefield-sized map).
+const turnDaysOf = (map) => (map && map.turnDays > 0 ? map.turnDays : MV.daysPerTurn);
 const TERRAIN = { p: { def: 1, cost: 1 }, f: { def: 1.25, cost: 1 }, m: { def: 1.5, cost: 2 }, d: { def: 0.9, cost: 1 }, u: { def: 1.4, cost: 1 } };
 const DC_FW = 20, DC_FW_STEP = 10, IDS_MAX = 3;
 // Win only by TOTAL ELIMINATION (no units, no datacenters; this world has no separate cities).
@@ -344,7 +346,7 @@ function resolveTurn(st, map, orders) {
       // hex size in km, time steps, leftover progress carried to the next turn (unit.progress).
       const mult = (tile) => (S.ground && S.terrain ? S.terrain[map.terrain[tile]] ?? 1 : 1);
       let pool = (unit.progress || 0) * hk, released = 0, stopped = false;
-      const fresh = S.kmPerDay * MV.daysPerTurn;
+      const fresh = S.kmPerDay * turnDaysOf(map);
       const todo = path.slice();
       for (let sIdx = 0; sIdx < MV.STEPS_PER_TURN && !stopped && todo.length; sIdx++) {
         const upTo = (fresh * (sIdx + 1)) / MV.STEPS_PER_TURN; pool += upTo - released; released = upTo;
@@ -508,6 +510,7 @@ function resolveTurn(st, map, orders) {
     const comeback = Math.min(4, Math.max(0, Math.floor((dcCount(st, OTHER[s]) - dcCount(st, s)) / 2)));
     const inc = Math.max(0, 2 + Math.floor(territory(st, s) / 30) + Math.floor(3 * Math.sqrt(activeDcs(st, s))) + comeback - Math.round(upkeep));
     side.credits += side.disrupted > 0 ? Math.floor(inc * 0.8) : inc;
+    const rf = st.reinforce && st.reinforce[s]; if (rf && (rf.until == null || st.turn <= rf.until)) side.credits += rf.perTurn || 0; // scenario reinforcement stream (sea-lift, off-map supply)
     if (st.turn % RULES.missileEvery === 0) side.missiles = Math.min(RULES.missileCap + Math.floor(dcCount(st, s) / 4), side.missiles + 1);
     side.disrupted = Math.max(0, side.disrupted - 1); side.recon = Math.max(0, side.recon - 1);
   }
@@ -594,5 +597,5 @@ function frame(st, map) {
     brk: st.brk && st.brk.level ? [st.brk.level, map._prep.zoneC, st.brk.zoneR] : 0, wall: st.wall ? 1 : 0 };
 }
 
-module.exports = { WF, inWall, halfOf, placeSite, firstSide, spec, penFactor, hexKmOf, RULES, actCount, alive, SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,
+module.exports = { WF, inWall, halfOf, placeSite, firstSide, spec, penFactor, hexKmOf, turnDaysOf, RULES, actCount, alive, SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,
   pathTo, groundAt, dcCount, territory, botCapacity, score, stats, frame, checkWin, nearestOwnDc };

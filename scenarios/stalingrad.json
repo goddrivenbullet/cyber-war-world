@@ -1,0 +1,684 @@
+{
+ "id": "stalingrad",
+ "name": "Stalingrad: Operation Uranus",
+ "seed": 1942,
+ "turnLimit": 700,
+ "credits": {
+  "red": 12,
+  "blue": 12
+ },
+ "reinforce": {
+  "red": {
+   "perTurn": 1.5,
+   "until": 50
+  }
+ },
+ "weakerSide": "blue",
+ "historicalWinner": "red",
+ "map": {
+  "kind": "grid",
+  "hexKm": 9,
+  "turnDays": 0.09,
+  "terrain": [
+   "pfppppppppppppppppppppp",
+   "ffuppppppppppppppppppp.",
+   "ppffppppppppppppppppppp",
+   "ppfffppppppppppppppppp.",
+   "ppppfffppppppppppppppp.",
+   "ppppfufpppppppppppppp..",
+   "ppppppppppppppppppppp..",
+   "pupppppppppppppppppp...",
+   "pppppppppppppppppppp...",
+   "pppppppppppppppppppp...",
+   "pppppppppppppupppppp...",
+   "pppppppppppppppppup....",
+   "ppppppppppppppppuup....",
+   "pppppppppupppppppm.....",
+   "pppppppppppppppppup....",
+   "ppppppppppppffpppu.....",
+   "puppppppppppfffppup....",
+   "ppppdddppppffffpp.p....",
+   "ppppddddppppfffppp.p...",
+   "pppdddddppppffpppup....",
+   "pppdddddpppppppppppp...",
+   "pppddddpppppppppp.pp...",
+   "pppppdppppppppppppppp..",
+   "ppppppppppppppppppppp..",
+   "pppppppfppppppppp.pppp.",
+   "pppppffffppppppppppppp.",
+   "pppppfffffpppppppppppp.",
+   "pppppffffppppppppppppp.",
+   "ppppppfffpppppppppppppp",
+   "ppppppupppppppppppppppp"
+  ],
+  "ownership": [
+   "rrrrrrrr...............",
+   "rrrrrrr................",
+   "rrrrrrr................",
+   "rrrrrrr................",
+   "rrbbbr.................",
+   ".bbbbr.................",
+   "bbbbbb.................",
+   "bbbbbb.................",
+   "bbbbbb.................",
+   "bbbbb......bbb.........",
+   ".bb........bbbb.b......",
+   ".........b.bbbbbbb.....",
+   "........bbbbbb.bbbb....",
+   ".......bbbbb..bbbr.....",
+   "bbb.....bbbb...bbbb....",
+   "bbb....bbbbb...bbr.....",
+   "bbbb.....bb.....rbb....",
+   "bbb............r.......",
+   "bbb....................",
+   "...............rrrr....",
+   "................rrrr...",
+   "...............rr.rr...",
+   "................bbbr...",
+   "...............bbbbr...",
+   "...............bb.br...",
+   "...............bbb.....",
+   ".......................",
+   ".....bbb...............",
+   ".....bbbb..............",
+   "....bbbbb.............."
+  ],
+  "regionNames": [
+   "Don bend",
+   "Kletskaya",
+   "Kalach",
+   "Stalingrad",
+   "Karpovka",
+   "Southern steppe",
+   "Chir"
+  ],
+  "regionGrid": [
+   "aaaaaaabbbbbbbbbddddddd",
+   "aaaaaabbbbbbbbbddddddd.",
+   "aaaaaabbbbbbbbbdddddddd",
+   "aaaaabbbbbbbbbdddddddd.",
+   "aaaaabbbbbbbbbbddddddd.",
+   "aaaaabbbbbbbbbddddddd..",
+   "aaaaabbbbbbbbbddddddd..",
+   "aaaabbbbbbbbbddddddd...",
+   "aaaabbbbbbbbcddddddd...",
+   "aaabbbbbbccccddddddd...",
+   "ggaabbbbcccccddddddd...",
+   "ggggbbcccccccdddddd....",
+   "ggggggccccccccddddd....",
+   "gggggccccccccddddd.....",
+   "ggggggccccccceddddd....",
+   "ggggggcccccceeeddd.....",
+   "ggggggcccccceeeeedd....",
+   "ggggggccccceeeeee.d....",
+   "gggggggcccceeeeeee.e...",
+   "ggggggcccceeeeeeeee....",
+   "gggggggccfeeeeeeeeee...",
+   "ggggggffffffeeeee.ee...",
+   "ggggggfffffffffeeeeee..",
+   "gggggfffffffffffeeeee..",
+   "ggggfffffffffffff.feee.",
+   "gggffffffffffffffffffe.",
+   "gggfffffffffffffffffff.",
+   "ggffffffffffffffffffff.",
+   "gffffffffffffffffffffff",
+   "fffffffffffffffffffffff"
+  ],
+  "datacenters": [
+   {
+    "name": "Serafimovich bridgehead",
+    "at": [
+     2,
+     1
+    ],
+    "owner": "red",
+    "capital": true,
+    "fw": 22
+   },
+   {
+    "name": "Kletskaya bridgehead",
+    "at": [
+     5,
+     5
+    ],
+    "owner": "red",
+    "fw": 18
+   },
+   {
+    "name": "Beketovka (southern wing)",
+    "at": [
+     17,
+     15
+    ],
+    "owner": "red",
+    "fw": 18
+   },
+   {
+    "name": "Mamayev Kurgan (62nd Army)",
+    "at": [
+     17,
+     13
+    ],
+    "owner": "red",
+    "fw": 30,
+    "ids": 2
+   },
+   {
+    "name": "Sarpa lakes defile",
+    "at": [
+     17,
+     19
+    ],
+    "owner": "red"
+   },
+   {
+    "name": "Stalingrad (city centre)",
+    "at": [
+     17,
+     14
+    ],
+    "owner": "blue",
+    "fw": 22,
+    "ids": 2
+   },
+   {
+    "name": "Gumrak airfield (6th Army HQ)",
+    "at": [
+     16,
+     12
+    ],
+    "owner": "blue",
+    "capital": true,
+    "fw": 22
+   },
+   {
+    "name": "Kalach-na-Donu (Don bridge)",
+    "at": [
+     9,
+     13
+    ],
+    "owner": "blue",
+    "fw": 20,
+    "ids": 2
+   },
+   {
+    "name": "Perelazovsky (22nd Panzer)",
+    "at": [
+     1,
+     7
+    ],
+    "owner": "blue"
+   },
+   {
+    "name": "Oblivskaya (Romanian rear)",
+    "at": [
+     1,
+     16
+    ],
+    "owner": "blue"
+   },
+   {
+    "name": "Vertyachy (Don crossing)",
+    "at": [
+     13,
+     10
+    ],
+    "owner": "blue"
+   },
+   {
+    "name": "Kotelnikovo (4th Panzer Army)",
+    "at": [
+     6,
+     29
+    ],
+    "owner": "blue"
+   }
+  ],
+  "geo": {
+   "lon0": 42.3,
+   "lat0": 49.7,
+   "widthKm": 207,
+   "heightKm": 234
+  }
+ },
+ "forces": {
+  "red": [
+   {
+    "type": "armor",
+    "at": [
+     3,
+     2
+    ],
+    "name": "5th Tank Army (Romanenko) 1"
+   },
+   {
+    "type": "armor",
+    "at": [
+     3,
+     1
+    ],
+    "name": "5th Tank Army (Romanenko) 2"
+   },
+   {
+    "type": "armor",
+    "at": [
+     2,
+     2
+    ],
+    "name": "5th Tank Army (Romanenko) 3"
+   },
+   {
+    "type": "inf",
+    "at": [
+     6,
+     4
+    ],
+    "name": "21st Army (Chistyakov) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     5,
+     4
+    ],
+    "name": "21st Army (Chistyakov) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     6,
+     5
+    ],
+    "name": "21st Army (Chistyakov) 3"
+   },
+   {
+    "type": "inf",
+    "at": [
+     4,
+     2
+    ],
+    "name": "1st Guards / 65th Army 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     5,
+     2
+    ],
+    "name": "1st Guards / 65th Army 2"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     17,
+     18
+    ],
+    "name": "4th Cavalry Corps"
+   },
+   {
+    "type": "armor",
+    "at": [
+     17,
+     20
+    ],
+    "name": "4th Mechanised Corps (51st Army)"
+   },
+   {
+    "type": "inf",
+    "at": [
+     18,
+     20
+    ],
+    "name": "51st Army (Trufanov) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     16,
+     19
+    ],
+    "name": "51st Army (Trufanov) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     17,
+     16
+    ],
+    "name": "64th Army (Shumilov) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     16,
+     15
+    ],
+    "name": "64th Army (Shumilov) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     18,
+     14
+    ],
+    "name": "62nd Army (Chuikov) in the city 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     16,
+     13
+    ],
+    "name": "62nd Army (Chuikov) in the city 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     17,
+     12
+    ],
+    "name": "62nd Army (Chuikov) in the city 3"
+   },
+   {
+    "type": "mlrs",
+    "at": [
+     4,
+     5
+    ],
+    "name": "Katyusha rocket regiments 1"
+   },
+   {
+    "type": "mlrs",
+    "at": [
+     5,
+     3
+    ],
+    "name": "Katyusha rocket regiments 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     3,
+     3
+    ],
+    "name": "Artillery of the breakthrough (3,500 guns) 1"
+   },
+   {
+    "type": "spg",
+    "at": [
+     4,
+     3
+    ],
+    "name": "Artillery of the breakthrough (3,500 guns) 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     4,
+     4
+    ],
+    "name": "Artillery of the breakthrough (3,500 guns) 3"
+   },
+   {
+    "type": "drone",
+    "at": [
+     4,
+     1
+    ],
+    "name": "17th / 16th Air Armies 1"
+   },
+   {
+    "type": "drone",
+    "at": [
+     4,
+     1
+    ],
+    "name": "17th / 16th Air Armies 2"
+   }
+  ],
+  "blue": [
+   {
+    "type": "inf",
+    "at": [
+     3,
+     6
+    ],
+    "name": "3rd Romanian Army (Dumitrescu) 1",
+    "hp": 6.5
+   },
+   {
+    "type": "inf",
+    "at": [
+     3,
+     5
+    ],
+    "name": "3rd Romanian Army (Dumitrescu) 2",
+    "hp": 6.5
+   },
+   {
+    "type": "inf",
+    "at": [
+     4,
+     6
+    ],
+    "name": "3rd Romanian Army (Dumitrescu) 3",
+    "hp": 6.5
+   },
+   {
+    "type": "inf",
+    "at": [
+     2,
+     5
+    ],
+    "name": "3rd Romanian Army (Dumitrescu) 4",
+    "hp": 6.5
+   },
+   {
+    "type": "inf",
+    "at": [
+     16,
+     23
+    ],
+    "name": "4th Romanian Army (south) 1",
+    "hp": 6.5
+   },
+   {
+    "type": "inf",
+    "at": [
+     16,
+     24
+    ],
+    "name": "4th Romanian Army (south) 2",
+    "hp": 6.5
+   },
+   {
+    "type": "inf",
+    "at": [
+     16,
+     14
+    ],
+    "name": "6th Army infantry (Paulus) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     15,
+     13
+    ],
+    "name": "6th Army infantry (Paulus) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     18,
+     12
+    ],
+    "name": "6th Army infantry (Paulus) 3"
+   },
+   {
+    "type": "inf",
+    "at": [
+     15,
+     15
+    ],
+    "name": "6th Army infantry (Paulus) 4"
+   },
+   {
+    "type": "inf",
+    "at": [
+     15,
+     14
+    ],
+    "name": "6th Army infantry (Paulus) 5"
+   },
+   {
+    "type": "armor",
+    "at": [
+     15,
+     12
+    ],
+    "name": "14th / 24th Panzer Divisions (in the city) 1"
+   },
+   {
+    "type": "armor",
+    "at": [
+     16,
+     11
+    ],
+    "name": "14th / 24th Panzer Divisions (in the city) 2"
+   },
+   {
+    "type": "armor",
+    "at": [
+     2,
+     8
+    ],
+    "name": "22nd Panzer Division"
+   },
+   {
+    "type": "armor",
+    "at": [
+     7,
+     28
+    ],
+    "name": "29th Motorised / 4th Panzer Army"
+   },
+   {
+    "type": "spg",
+    "at": [
+     15,
+     11
+    ],
+    "name": "Axis artillery 1"
+   },
+   {
+    "type": "spg",
+    "at": [
+     14,
+     13
+    ],
+    "name": "Axis artillery 2"
+   },
+   {
+    "type": "drone",
+    "at": [
+     16,
+     12
+    ],
+    "name": "Luftflotte 4 1"
+   },
+   {
+    "type": "drone",
+    "at": [
+     16,
+     12
+    ],
+    "name": "Luftflotte 4 2"
+   }
+  ]
+ },
+ "objectives": [
+  {
+   "type": "capture",
+   "side": "red",
+   "dcs": [
+    7
+   ],
+   "note": "Close the ring at Kalach-na-Donu"
+  },
+  {
+   "type": "hold",
+   "side": "blue",
+   "dcs": [
+    7
+   ],
+   "note": "Keep the Don bridge open"
+  }
+ ],
+ "victory": [
+  {
+   "type": "elimination"
+  },
+  {
+   "type": "hold_by_turn",
+   "side": "red",
+   "dcs": [
+    7,
+    6
+   ],
+   "turn": 400
+  },
+  {
+   "type": "hold_until",
+   "side": "blue",
+   "dcs": [
+    7,
+    5
+   ],
+   "turn": 60
+  }
+ ],
+ "hist": {
+  "era": "World War II",
+  "year": 1942,
+  "date": "Operation Uranus, 19-23 November 1942 (inside the Battle of Stalingrad, 17 July 1942 - 2 February 1943)",
+  "location": "Don-Volga steppe, Stalingrad (48.70 N, 44.52 E)",
+  "commanders": {
+   "red": "Zhukov and Vasilevsky (Stavka), Vatutin, Rokossovsky, Yeryomenko, Chuikov (62nd Army)",
+   "blue": "Friedrich Paulus (6th Army), Hoth (4th Panzer Army), the Romanian 3rd and 4th Armies"
+  },
+  "sides": {
+   "red": {
+    "name": "Red Army (Southwestern, Don and Stalingrad Fronts)",
+    "short": "Soviets"
+   },
+   "blue": {
+    "name": "Axis: Germany and Romania",
+    "short": "Axis"
+   }
+  },
+  "strength": {
+   "red": "1,103,000-1,143,500 in the counter-offensive",
+   "blue": "1,011,000 in the counter-offensive"
+  },
+  "casualties": {
+   "red": "see the battle article (whole battle)",
+   "blue": "see the battle article (whole battle)"
+  },
+  "outcome": "Soviet victory. On 19 November the Red Army overran the Romanian armies guarding the 6th Army's flanks; the two pincers met on 23 November at Kalach, sealing the ring around Stalingrad. The battle ended on 2 February 1943.",
+  "blurb": "November 1942. While the German 6th Army grinds through the ruins of Stalingrad, the Red Army springs a trap: two great pincers smash through the weakly armed Romanian flank armies and race for the Don bridge at Kalach.",
+  "translation": [
+   "Rifle armies and German infantry divisions -> inf",
+   "Tank armies and Panzer divisions -> armor",
+   "Cavalry corps -> ifv",
+   "Katyusha rocket regiments -> mlrs",
+   "Artillery of the breakthrough -> spg",
+   "Air armies and Luftflotte 4 -> drone",
+   "Understrength Romanian divisions -> inf at 60% strength"
+  ],
+  "sources": [
+   "https://en.wikipedia.org/wiki/Battle_of_Stalingrad"
+  ]
+ },
+ "historicalOutcome": "Soviet victory. On 19 November the Red Army overran the Romanian armies guarding the 6th Army's flanks; the two pincers met on 23 November at Kalach, sealing the ring around Stalingrad. The battle ended on 2 February 1943."
+}

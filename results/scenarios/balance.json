@@ -1,0 +1,194 @@
+{
+ "when": "2026-12-09T07:06:08.784Z",
+ "pairsPerScenario": 30,
+ "depth": 2,
+ "doctrine": "balanced",
+ "seed0": 1,
+ "scenarios": [
+  {
+   "id": "agincourt",
+   "name": "Agincourt",
+   "pairs": 30,
+   "games": 60,
+   "crashes": 0,
+   "canonicalRedWins": 24,
+   "canonicalBlueWins": 36,
+   "weakerSide": "blue",
+   "historicalWinner": "blue",
+   "weakerWinPct": 60,
+   "strongerWinPct": 40,
+   "historicalWinnerPct": 60,
+   "redSlotWinPct": 50,
+   "avgTurns": 17,
+   "maxTurns": 27,
+   "ceilingHits": 0,
+   "breakerGames": 0,
+   "violations": {},
+   "reasons": {
+    "hold by turn N": 46,
+    "elimination": 6,
+    "held until turn N": 8
+   },
+   "pairSplits": {
+    "1-1": 28,
+    "2-0": 1,
+    "0-2": 1
+   },
+   "sec": 65
+  },
+  {
+   "id": "austerlitz",
+   "name": "Austerlitz",
+   "pairs": 30,
+   "games": 60,
+   "crashes": 0,
+   "canonicalRedWins": 38,
+   "canonicalBlueWins": 22,
+   "weakerSide": "blue",
+   "historicalWinner": "blue",
+   "weakerWinPct": 37,
+   "strongerWinPct": 63,
+   "historicalWinnerPct": 37,
+   "redSlotWinPct": 53,
+   "avgTurns": 60,
+   "maxTurns": 97,
+   "ceilingHits": 0,
+   "breakerGames": 24,
+   "violations": {},
+   "reasons": {
+    "hold by turn N": 36,
+    "elimination": 14,
+    "held until turn N": 10
+   },
+   "pairSplits": {
+    "1-1": 16,
+    "2-0": 8,
+    "0-2": 6
+   },
+   "sec": 358
+  },
+  {
+   "id": "gettysburg",
+   "name": "Gettysburg",
+   "pairs": 30,
+   "games": 60,
+   "crashes": 0,
+   "canonicalRedWins": 25,
+   "canonicalBlueWins": 35,
+   "weakerSide": "red",
+   "historicalWinner": "blue",
+   "weakerWinPct": 42,
+   "strongerWinPct": 58,
+   "historicalWinnerPct": 58,
+   "redSlotWinPct": 55,
+   "avgTurns": 57,
+   "maxTurns": 100,
+   "ceilingHits": 0,
+   "breakerGames": 13,
+   "violations": {},
+   "reasons": {
+    "elimination": 28,
+    "hold by turn N": 24,
+    "held until turn N": 8
+   },
+   "pairSplits": {
+    "0-2": 4,
+    "1-1": 19,
+    "2-0": 7
+   },
+   "sec": 356
+  },
+  {
+   "id": "normandy",
+   "name": "Normandy landings (D-Day)",
+   "pairs": 30,
+   "games": 60,
+   "crashes": 0,
+   "canonicalRedWins": 44,
+   "canonicalBlueWins": 16,
+   "weakerSide": "blue",
+   "historicalWinner": "red",
+   "weakerWinPct": 27,
+   "strongerWinPct": 73,
+   "historicalWinnerPct": 73,
+   "redSlotWinPct": 47,
+   "avgTurns": 64,
+   "maxTurns": 217,
+   "ceilingHits": 0,
+   "breakerGames": 10,
+   "violations": {},
+   "reasons": {
+    "hold by turn N": 44,
+    "held until turn N": 16
+   },
+   "pairSplits": {
+    "1-1": 20,
+    "0-2": 6,
+    "2-0": 4
+   },
+   "sec": 656
+  },
+  {
+   "id": "stalingrad",
+   "name": "Stalingrad: Operation Uranus",
+   "pairs": 30,
+   "games": 60,
+   "crashes": 0,
+   "canonicalRedWins": 41,
+   "canonicalBlueWins": 19,
+   "weakerSide": "blue",
+   "historicalWinner": "red",
+   "weakerWinPct": 32,
+   "strongerWinPct": 68,
+   "historicalWinnerPct": 68,
+   "redSlotWinPct": 55,
+   "avgTurns": 35,
+   "maxTurns": 71,
+   "ceilingHits": 0,
+   "breakerGames": 4,
+   "violations": {},
+   "reasons": {
+    "hold by turn N": 41,
+    "elimination": 15,
+    "held until turn N": 4
+   },
+   "pairSplits": {
+    "1-1": 23,
+    "2-0": 5,
+    "0-2": 2
+   },
+   "sec": 299
+  },
+  {
+   "id": "thermopylae",
+   "name": "Thermopylae",
+   "pairs": 30,
+   "games": 60,
+   "crashes": 0,
+   "canonicalRedWins": 24,
+   "canonicalBlueWins": 36,
+   "weakerSide": "blue",
+   "historicalWinner": "red",
+   "weakerWinPct": 60,
+   "strongerWinPct": 40,
+   "historicalWinnerPct": 40,
+   "redSlotWinPct": 40,
+   "avgTurns": 62,
+   "maxTurns": 90,
+   "ceilingHits": 0,
+   "breakerGames": 26,
+   "violations": {},
+   "reasons": {
+    "elimination": 29,
+    "hold by turn N": 22,
+    "held until turn N": 9
+   },
+   "pairSplits": {
+    "1-1": 18,
+    "2-0": 3,
+    "0-2": 9
+   },
+   "sec": 547
+  }
+ ]
+}
