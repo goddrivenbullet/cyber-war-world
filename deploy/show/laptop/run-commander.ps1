@@ -15,6 +15,10 @@ param(
 )
 $ErrorActionPreference = 'Continue'
 $B = $Base; $L = "$B\logs"; New-Item -ItemType Directory -Force $L | Out-Null
+# Single-instance guard per fighter: a named mutex. If another wrapper for the same fighter already runs (e.g. the watchdog fired while it lives), this one exits.
+$mutex = New-Object System.Threading.Mutex($false, "Local\CyberShowCommander-$Fighter")
+if (-not $mutex.WaitOne(0)) { Log "another wrapper for fighter $Fighter is already running; exiting"; exit 0 }
+$PID | Set-Content "$B\wrapper-$Fighter.pid"
 $ollama = (Get-Command ollama -ErrorAction SilentlyContinue).Source; if (-not $ollama) { $ollama = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" }
 function Log($m) { ("{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m) | Add-Content "$L\wrapper.log" }
 if ((Test-Path "$L\commander.log") -and (Get-Item "$L\commander.log").Length -gt 20MB) { Move-Item "$L\commander.log" "$L\commander.old.log" -Force }
@@ -34,11 +38,14 @@ try {
     $env:ENGINE_URL = $Engine; $env:SIDE = 'auto'; $env:FIGHTER = $Fighter; $env:DOCTRINE = 'cyber'; $env:LOOKAHEAD = '2'; $env:WIDTH = '3'
     $env:OLLAMA_URL = 'http://127.0.0.1:11434'; $env:AI_MODEL = $Model; $env:LLM_TIMEOUT_MS = '60000'; $env:LLM_EVERY_N_TURNS = '5'; $env:LLM_DESIGN_EVERY = '1000000'
     $env:PLAN_FIRST = '1'; $env:PLAN_WAIT_MS = '45000'; $env:SEARCH_WORKERS = "$Workers"; $env:SEARCH_MAX_WIDTH = "$MaxWidth"; $env:SEARCH_REPLIES = "$Replies"; $env:SEARCH_SAFETY_MS = '250'; $env:NODE_NO_WARNINGS = '1'
-    $p = Start-Process -FilePath $Node -ArgumentList 'ai/agent.js' -WorkingDirectory "$B\cw" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$L\commander.log" -RedirectStandardError "$L\commander.err"
+    $p = Start-Process -FilePath $Node -ArgumentList 'ai/agent.js', "--fighter=$Fighter" -WorkingDirectory "$B\cw" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$L\commander.log" -RedirectStandardError "$L\commander.err"
     try { $p.PriorityClass = 'High' } catch {}
+    $p.Id | Set-Content "$B\agent-$Fighter.pid"
     Log "commander ($Fighter) started pid $($p.Id) (High priority, $Workers search workers, $Model)"
     Get-Process -Name ollama, llama-server, 'ollama app' -ErrorAction SilentlyContinue | % { try { $_.PriorityClass = 'AboveNormal' } catch {} }
-    $p.WaitForExit(); Log "commander exited code $($p.ExitCode); restarting in 5 s"; Start-Sleep 5
+    $p.WaitForExit()
+    if ($p.ExitCode -eq 3) { Log "commander ($Fighter) exited: superseded by a newer commander process; this wrapper stops (no restart)"; break }
+    Log "commander exited code $($p.ExitCode); restarting in 5 s"; Start-Sleep 5
   }
 } finally {
   if (Test-Path "$B\power-original.txt") { powercfg /setactive (Get-Content "$B\power-original.txt").Trim() 2>&1 | Out-Null }

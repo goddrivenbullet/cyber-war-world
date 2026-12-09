@@ -155,3 +155,26 @@ test('viewer proxy: with ENGINE_SPECTATOR=1 it marks forwarded requests read-onl
     for (const h of seen) { assert.strictEqual(h['x-cw-spectator'], '1'); assert.strictEqual(h['x-cw-commander-token'], undefined); assert.strictEqual(h['authorization'], undefined); }
   } finally { viewer.kill('SIGKILL'); fake.close(); }
 });
+
+test('duplicate commander: the newest process to register for a seat owns it; orders from an older duplicate are refused (409 superseded)', { timeout: 60000 }, async () => {
+  const port = BASE + 9, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cww-dup-'));
+  const eng = spawn(process.execPath, ['engine/server.js'], { env: engineEnv(tmp, port, { MAX_MATCHES: '1', HOST: '127.0.0.1', DUEL: '' }), stdio: 'ignore' });
+  const call = (p, method, headers, body) => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: p, method, headers: { 'content-type': 'application/json', ...headers } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch (e) {} resolve({ status: res.statusCode, j }); }); });
+    req.on('error', reject); req.end(body ? JSON.stringify(body) : undefined);
+  });
+  try {
+    await waitHealth(port);
+    const A = { 'x-cw-client': 'client-A' }, Bc = { 'x-cw-client': 'client-B' };
+    assert.strictEqual((await call('/api/register', 'POST', A, { side: 'red', doctrine: 'cyber' })).status, 200);
+    assert.strictEqual((await call('/api/register', 'POST', Bc, { side: 'red', doctrine: 'cyber' })).status, 200); // B is newer: takes the seat
+    const st = await call('/api/state?side=red', 'GET', {});
+    // find current turn via state
+    const s2 = await new Promise((resolve) => { http.get({ host: '127.0.0.1', port, path: '/api/state?side=red' }, (r) => { let b = ''; r.on('data', (c) => (b += c)); r.on('end', () => resolve(JSON.parse(b))); }); });
+    const ord = (h) => call('/api/orders?side=red', 'POST', h, { matchId: s2.matchId, turn: s2.turn, orders: {} });
+    const ra = await ord(A); assert.strictEqual(ra.status, 409); assert.strictEqual(ra.j.error, 'superseded');
+    const rb = await ord(Bc); assert.notStrictEqual(rb.j && rb.j.error, 'superseded');
+    // an older commander without a client id is refused too once a newer one owns the seat
+    const rn = await ord({}); assert.strictEqual(rn.j.error, 'superseded');
+  } finally { eng.kill('SIGKILL'); }
+});

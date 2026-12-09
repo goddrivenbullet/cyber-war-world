@@ -307,6 +307,14 @@ function replayIndex() {
     return { file: f, title: (m.round ? 'R' + m.round + ' G' + m.game + ' · ' : '') + m.kind + m.size + ' · seed ' + m.seed + ' · ' + m.red + ' (red) vs ' + m.blue + ' (blue) → ' + (w === 'draw' ? 'DRAW' : (nm || w.toUpperCase()) + ' wins') + ' (T' + m.turns + ')' };
   });
 }
+
+// Duplicate-commander guard: each commander process sends its own X-CW-Client id. The newest process that registers for a seat owns it;
+// orders from a different id for that seat are refused (409 superseded) so two commanders never play the same seat. Clients without the header (older commanders) are unaffected
+// unless a newer one with an id has registered for that seat.
+const seatOwner = {}; // side -> { id, at }
+function clientId(req) { const h = req.headers['x-cw-client']; return typeof h === 'string' && h.length <= 80 ? h : null; }
+function claimSeat(side, req) { const id = clientId(req); if (id) seatOwner[side] = { id, at: Date.now() }; } // a register without an id (older commander) does not displace a newer owner
+function seatTakenByOther(side, req) { const o = seatOwner[side]; if (!o) return false; const id = clientId(req); return id !== o.id; }
 const server = http.createServer(async (req, res) => {
   const role = connRole(req);
   if (!role) return req.socket.destroy();
@@ -330,12 +338,14 @@ const server = http.createServer(async (req, res) => {
     }
     if (u.pathname === '/api/register' && req.method === 'POST') {
       const b = await body(req); if (!R.SIDES.includes(b.side)) return send(res, 400, { error: 'side' });
+      claimSeat(b.side, req);
       M.registered[b.side] = { doctrine: String(b.doctrine || 'balanced').slice(0, 20), depth: b.depth, name: String(b.name || '').slice(0, 40) };
       log(`register ${b.side}: ${JSON.stringify(M.registered[b.side])}`);
       return send(res, 200, { ok: true, matchId: M.id });
     }
     if (u.pathname === '/api/orders' && req.method === 'POST') {
       const b = await body(req);
+      if (R.SIDES.includes(side) && seatTakenByOther(side, req)) return send(res, 409, { error: 'superseded' });
       if (!R.SIDES.includes(side) || b.matchId !== M.id || b.turn !== M.st.turn || M.phase !== 'orders') return send(res, 409, { error: 'stale' });
       const v = validateOrders(b.orders || {}, M.st, M.map, side);
       if (SRC.sources[side] === 'human' || SRC.sources[side] === 'replay') SRC.pending[side] = { matchId: M.id, turn: M.st.turn, orders: v.orders };

@@ -25,8 +25,11 @@ const PLAN_FIRST = (process.env.PLAN_FIRST ?? '1') === '1', PLAN_WAIT = +(proces
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // COMMANDER_TOKEN (local env only, never logged): sent to the engine so this commander keeps full rights when the engine requires it.
 const CMD_HDR = process.env.COMMANDER_TOKEN ? { 'x-cw-commander-token': process.env.COMMANDER_TOKEN } : {};
+// One id per commander process. The engine lets only the newest process per seat play; an older duplicate gets 409 "superseded" and exits.
+const CLIENT_ID = require('crypto').randomUUID();
+CMD_HDR['x-cw-client'] = CLIENT_ID;
 const get = async (p) => (await fetch(ENGINE + p, { headers: CMD_HDR })).json();
-const post = async (p, b) => (await fetch(ENGINE + p, { method: 'POST', headers: { 'content-type': 'application/json', ...CMD_HDR }, body: JSON.stringify(b) })).json();
+const post = async (p, b) => { const r = await fetch(ENGINE + p, { method: 'POST', headers: { 'content-type': 'application/json', ...CMD_HDR }, body: JSON.stringify(b) }); const j = await r.json(); if (r.status === 409 && j && j.error === 'superseded') { console.log('superseded: a newer commander process owns this seat; exiting'); process.exit(3); } return j; };
 const advisor = new StrategyAdvisor(config(), (m) => console.log(`[${SIDE}] ${m}`));
 if (advisor.cfg.enabled) console.log(`[${SIDE}] LLM advisor on: ${advisor.cfg.backend} ${advisor.cfg.base} model=${advisor.cfg.model} every ${advisor.cfg.every} turns, timeout ${advisor.cfg.timeoutMs}ms`);
 else console.log(`[${SIDE}] LLM advisor off: deterministic heuristics`);
