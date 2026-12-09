@@ -76,7 +76,7 @@ Viewer: band and cylinder draw in 2D (the cylinder pans round and round), the gl
 renderer (`viewer/public/globe.js`): drag to rotate, pinch/wheel to zoom, tap a cell for details, device pixel ratio
 capped at 2 for phones. The badge top-left shows stage and size. Assets are at ?v=11 (merged release; see docs-dev/UPGRADE-ROLLOUT.md).
 
-## Rolling it into the live show (needs James's OK; nothing here touches the show)
+## Rolling it into the live show (needs the owner's OK; nothing here touches the show)
 
 1. Merge feat/globe-map to main (it has main 6d6f27a merged in already).
 2. Set `MAP_GROWTH=1` (Warfront) in the show engine's environment on the Mac, then restart the engine between matches.

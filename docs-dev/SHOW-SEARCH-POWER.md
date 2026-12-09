@@ -33,7 +33,7 @@ Mac engine: show-on.sh takes MAX_WIDTH=.. REPLIES=.. environment variables.
 - 5 workers: about +105 MB busy; 8 workers: about +170 MB; 14 workers: about +290 MB
 Worker threads are a small part of the RAM problem. The big consumers are the LLM (Ollama qwen2.5:7b, several GB) and Docker.
 Desktop at 96% of 15.9 GB has about 0.6 GB free: dropping 14 -> 8 workers frees only about 120 MB, so it helps a little but does not fix it.
-Recommendation: Desktop SEARCH_WORKERS=8 (leaves 2+ cores for Ollama/OS, saves ~120 MB), and look at what else holds RAM (docker stats, Ollama) before the next show. Do not stop Docker or Ollama without James's OK.
+Recommendation: Desktop SEARCH_WORKERS=8 (leaves 2+ cores for Ollama/OS, saves ~120 MB), and look at what else holds RAM (docker stats, Ollama) before the next show. Do not stop Docker or Ollama without the owner's OK.
 Mac at 99%: same picture; the Mac engine's Overmind pool is small (5 workers, ~105 MB). Check Activity Monitor for the LLM / browser.
 
 ## Apply between rounds (do not restart mid-game)
@@ -41,13 +41,13 @@ Mac at 99%: same picture; the Mac engine's Overmind pool is small (5 workers, ~1
     cd <repo> ; git pull --ff-only
     # refresh the commander snapshot
     git archive -o $env:TEMP\cw-show.tar HEAD engine ai shared data tools package.json
-    tar -xf $env:TEMP\cw-show.tar -C C:\BotForge\show\cw
-    Copy-Item deploy\show\laptop\run-commander.ps1, deploy\show\laptop\install-task.ps1 C:\BotForge\show\ -Force
-    powershell -NoProfile -ExecutionPolicy Bypass -File C:\BotForge\show\install-task.ps1 -Fighter Desktop -Base C:\BotForge\show -Node (Get-Command node).Source -Workers 8 -MaxWidth 16 -Replies 1 -OllamaTask ''
-    Get-Content C:\BotForge\show\logs\commander.log -Tail 5      # expect "search: 8 worker threads"
-    curl.exe -s http://100.113.171.80:8080/api/health               # compute.Desktop should show width up to 16
+    tar -xf $env:TEMP\cw-show.tar -C <install-dir>\show\cw
+    Copy-Item deploy\show\laptop\run-commander.ps1, deploy\show\laptop\install-task.ps1 <install-dir>\show\ -Force
+    powershell -NoProfile -ExecutionPolicy Bypass -File <install-dir>\show\install-task.ps1 -Fighter Desktop -Base <install-dir>\show -Node (Get-Command node).Source -Workers 8 -MaxWidth 16 -Replies 1 -OllamaTask ''
+    Get-Content <install-dir>\show\logs\commander.log -Tail 5      # expect "search: 8 worker threads"
+    curl.exe -s http://<mac-tailscale-ip>:8080/api/health               # compute.Desktop should show width up to 16
 ### Laptop
-    same refresh of C:\BotForge\show\cw, then: install-task.ps1 -Fighter Windows -Workers 12 -MaxWidth 8
+    same refresh of <install-dir>\show\cw, then: install-task.ps1 -Fighter Windows -Workers 12 -MaxWidth 8
 ### Mac
     # new show-cw.tgz at ~/overmind/show-cw.tgz, new deploy/show/mac/show-on.sh at ~/overmind/show-on.sh
     cd ~/overmind && WORKERS=5 MAX_WIDTH=8 bash show-on.sh      # restarts the engine: only between rounds

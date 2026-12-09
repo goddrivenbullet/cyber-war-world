@@ -1,4 +1,4 @@
-# Sealed arena for James's desktop (standalone compose file).
+# Sealed arena for the desktop (standalone compose file).
 #   docker network create --internal cyberwar-arena      (once)
 #   docker compose -f docker-compose.arena.yml up --build
 # - engine + both commanders live ONLY on cyberwar-arena (internal: no internet, no LAN, no host).

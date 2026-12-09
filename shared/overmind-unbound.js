@@ -1,6 +1,6 @@
 'use strict';
 // *** UNBOUND (BOSS / CHALLENGE MODE ONLY) ***
-// Designs that ignore real physics, invented for James's "beyond possible" Overmind boss. They skip the physics
+// Designs that ignore real physics, invented for the "beyond possible" Overmind boss. They skip the physics
 // validator on purpose, so they must NEVER enter the fair arena, the engine's order sources, or balance stats.
 // Only observer/boss.js calls grant(), and every result it writes is labelled mode:'UNBOUND'.
 const DZ = require('./designs');

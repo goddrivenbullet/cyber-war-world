@@ -5,7 +5,7 @@
 services:
   viewer:
     environment:
-      ENGINE_URL: "http://100.113.171.80:8080"   # Mac Mini engine, Tailscale address only; this desktop (100.84.223.32) is on its ALLOW_IPS list (it is also the Desktop commander); the viewer only proxies read-only paths
+      ENGINE_URL: "${SHOW_ENGINE_URL:?set SHOW_ENGINE_URL to the Mac Mini engine URL, e.g. http://<mac-tailscale-ip>:8080}"   # Mac Mini engine, Tailscale address only; this desktop (<desktop-tailscale-ip>) is on its ALLOW_IPS list (it is also the Desktop commander); the viewer only proxies read-only paths
       SCORE_FROM_ENGINE: "1"                      # scoreboard + replay list come from the Mac engine, counted per commander (Windows / macOS)
       SHOW_TITLE: "KING OF THE HILL · Windows vs macOS vs Desktop · live"
       ENGINE_SPECTATOR: "1"                      # marks every request this viewer forwards to the Mac engine as read-only (engine must be the version that honours X-CW-Spectator)

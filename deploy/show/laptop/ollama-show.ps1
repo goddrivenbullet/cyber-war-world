@@ -1,6 +1,7 @@
 # Show config for the laptop's Ollama: one request at a time (best per-call speed), 4k context, Vulkan iGPU, localhost only.
 # The previous start-ollama.ps1 is kept as start-ollama.ps1.bak-pre-show (restored by show-off.ps1).
-$S = 'C:\CyberBot\start-ollama.ps1'
+$S = $env:OLLAMA_START_SCRIPT   # laptop Ollama start script (see deploy/show/ENV-VARS.md)
+if (-not $S) { Write-Error 'Ollama start script not set: set $env:OLLAMA_START_SCRIPT to <ollama-dir>\start-ollama.ps1'; exit 1 }
 if (-not (Test-Path "$S.bak-pre-show")) { Copy-Item $S "$S.bak-pre-show" }
 $cfg = @'
 $u = 'http://127.0.0.1:11434/api/tags'

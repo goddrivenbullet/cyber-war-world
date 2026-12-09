@@ -4,18 +4,24 @@
 # The commander sits idle (heartbeat only) until the Mac engine seats it for a round; the engine, not this script, enforces the per-turn time budget.
 param(
   [string]$Fighter = 'Windows',                       # 'Windows' (laptop) or 'Desktop'
-  [string]$Base = 'C:\BotForge\show',                 # folder holding cw\ (the repo snapshot) and logs\
-  [string]$Node = 'C:\BotForge\tools\node\node.exe',
+  [string]$Base = $env:SHOW_BASE,                     # folder holding cw\ (the repo snapshot) and logs\; or $env:SHOW_BASE
+  [string]$Node = $env:SHOW_NODE,                     # node.exe; or $env:SHOW_NODE; falls back to node.exe on PATH
   [string]$Model = 'qwen2.5:7b-instruct',
   [int]$Workers = 12,                                 # search threads: leave about 2 for the OS + Ollama (cores-2 on the desktop)
   [int]$MaxWidth = 8,                                 # widest look-ahead rung (depth stays 2). Desktop: 16 (more candidate plans, uses spare time budget)
   [int]$Replies = 1,                                  # opponent replies averaged over with whatever time budget is left (1 = off)
-  [string]$Engine = 'http://100.113.171.80:8080',     # Mac Mini engine, Tailscale address
+  [string]$Engine = $env:SHOW_ENGINE_URL,             # Mac Mini engine, e.g. http://<mac-tailscale-ip>:8080; or $env:SHOW_ENGINE_URL
   [string]$OllamaTask = 'CyberBot Ollama',            # scheduled task that keeps Ollama up on this machine ('' = start 'ollama serve' directly)
   [string]$Brain = '',                                # 'overmind' = play with the evolved Overmind champion genome (no LLM), the same AI as the Mac engine's fighter; '' = arena doctrine + LLM war plan
   [string]$Genome = ''                                # path of the champion genome file (the same file the Mac engine's OVERMIND_GENOME points to); needed with -Brain overmind
 )
 $ErrorActionPreference = 'Continue'
+# Local settings (see deploy/show/ENV-VARS.md). Stop with a clear message instead of guessing a machine's paths or addresses.
+if (-not $Base) { Write-Error 'Show folder not set: pass -Base <install-dir>\show or set $env:SHOW_BASE'; exit 1 }
+if (-not $Engine) { Write-Error 'Mac engine URL not set: pass -Engine http://<mac-tailscale-ip>:8080 or set $env:SHOW_ENGINE_URL'; exit 1 }
+if (-not $Node) { $c = Get-Command node -ErrorAction SilentlyContinue; if ($c) { $Node = $c.Source } }
+if (-not $Node) { Write-Error 'node.exe not found: pass -Node <path-to-node.exe> or set $env:SHOW_NODE'; exit 1 }
+
 $B = $Base; $L = "$B\logs"; New-Item -ItemType Directory -Force $L | Out-Null
 # Single-instance guard per fighter: a named mutex. If another wrapper for the same fighter already runs (e.g. the watchdog fired while it lives), this one exits.
 $mutex = New-Object System.Threading.Mutex($false, "Local\CyberShowCommander-$Fighter")

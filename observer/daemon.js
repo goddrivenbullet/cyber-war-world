@@ -19,7 +19,7 @@ const env = (k, d) => (process.env[k] != null && process.env[k] !== '' ? process
 const HOME = env('OVERMIND_HOME', path.join(os.homedir(), 'overmind'));
 const C = { workers: +env('OVERMIND_WORKERS', Math.max(2, Math.min(6, os.cpus().length - 4))), pop: +env('OVERMIND_POP', 10), games: +env('OVERMIND_GAMES', 12),
   ckptEvery: +env('OVERMIND_CKPT_EVERY', 4), benchSeeds: +env('OVERMIND_BENCH_SEEDS', 20), pauseMs: +env('OVERMIND_PAUSE_MS', 3000), size: +env('OVERMIND_MAP_SIZE', 50),
-  feed: env('OVERMIND_FEED', 'http://desktop-oddpnqi.tail63429e.ts.net:8090'), feedEveryS: +env('OVERMIND_FEED_EVERY_S', 120),
+  feed: env('OVERMIND_FEED', ''), feedEveryS: +env('OVERMIND_FEED_EVERY_S', 120),   // OVERMIND_FEED: live-arena viewer URL, e.g. http://<desktop-host>.<tailnet>.ts.net:8090; empty = live observation off
   ollama: env('OLLAMA_URL', 'http://127.0.0.1:11434'), model: env('OVERMIND_MODEL', 'qwen3:8b'), llmEveryMin: +env('OVERMIND_LLM_EVERY_MIN', 30),
   bossEvery: +env('OVERMIND_BOSS_EVERY', 2), bossGames: +env('OVERMIND_BOSS_GAMES', 10), maxGens: +env('OVERMIND_MAX_GENS', 0) };
 for (const d of ['checkpoints', 'db', 'analysis', 'boss', 'logs']) fs.mkdirSync(path.join(HOME, d), { recursive: true });
@@ -200,10 +200,11 @@ async function newEpochIfRulesChanged() {
 }
 async function main() {
   log('OVERMIND starting', JSON.stringify({ ...C, home: HOME }));
+  if (!C.feed) log('OVERMIND_FEED not set: live-arena observation is off (self-play and benchmarks continue)');
   process.on('SIGTERM', () => { try { report('stopped'); } catch (e) { /* */ } W.close(); try { fs.unlinkSync(PID); } catch (e) { /* */ } process.exit(0); });
   for (;;) {
     try {
-      if (Date.now() - lastFeed > C.feedEveryS * 1000) { lastFeed = Date.now(); const got = await feed.poll(); if (got) log('observed', got, 'live matches'); }
+      if (C.feed && Date.now() - lastFeed > C.feedEveryS * 1000) { lastFeed = Date.now(); const got = await feed.poll(); if (got) log('observed', got, 'live matches'); }
       if (S.arenaBest && S.checkpoints.length) await newEpochIfRulesChanged();
       if (!S.arenaBest) { report('finding the arena best commander'); S.arenaBest = await findArenaBest(); log('arena best', JSON.stringify(S.arenaBest)); report('baseline'); }
       if (!S.checkpoints.length) { S.pop = S.pop || EV.initialPopulation(C.pop, 42).map((g) => ({ g, fit: null })); const g0 = OM.baseGenome();

@@ -37,5 +37,5 @@ Diagnosis only; nothing on the live machines was changed. Harness: `tools/fairne
 - `ai/agent.js`: `BRAIN=overmind` (env, default unset = unchanged) makes a remote commander play with the same Overmind champion genome (`OVERMIND_GENOME`), no LLM, same deadline rule as the engine's in-process Overmind. Then the fighters differ only in compute. Smoke-tested once against a local engine (loopback only).
 - `tools/fairness-ab.js`: the harness above.
 
-## Rollout (James chose "give all three fighters the same trained AI")
+## Rollout (the owner chose "give all three fighters the same trained AI")
 Remote commanders: `install-task.ps1 ... -Brain overmind -Genome <path to the Mac's champion.json>` (run-commander.ps1 sets BRAIN/OVERMIND_GENOME for ai/agent.js and skips the LLM preload). The genome file must be byte-identical to the one the Mac engine's OVERMIND_GENOME points to (compare sha256). Desktop keeps its own compute (workers/width); the Mac engine is not restarted.

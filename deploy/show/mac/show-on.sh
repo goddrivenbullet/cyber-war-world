@@ -7,7 +7,11 @@
 set -eu
 OM=$HOME/overmind; S=$OM/show; NODE=$OM/runtime/node/bin/node; UIDN=$(id -u)
 LABEL=com.botforge.cwshow; PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
-TS_IP=${TS_IP:-100.113.171.80}; LAP_IP=${LAP_IP:-100.120.227.122}; DESK_IP=${DESK_IP:-100.84.223.32}
+# Tailscale addresses come from the environment only (see deploy/show/ENV-VARS.md); no machine addresses are kept in the repo.
+if [ -z "${TS_IP:-}" ] || [ -z "${LAP_IP:-}" ] || [ -z "${DESK_IP:-}" ]; then
+  echo "show-on.sh: set TS_IP (this Mac, <mac-tailscale-ip>), LAP_IP (laptop, <laptop-tailscale-ip>) and DESK_IP (desktop, <desktop-tailscale-ip>) and rerun; nothing was changed." >&2
+  exit 1
+fi
 WORKERS=${WORKERS:-9}; OM_LLM=${OVERMIND_LLM:-0}; TURN_MS=${TURN_DELAY_MS:-1800}
 TGZ=${1:-$OM/show-cw.tgz}
 # Show upgrades (docs-dev/UPGRADE-ROLLOUT.md): growing curved field, fortifications, historical scenarios. Override per run, e.g.

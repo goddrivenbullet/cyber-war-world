@@ -1,4 +1,4 @@
-// Map a zeta-zero index to a deterministic 2D point on James's 360-degree wheel.
+// Map a zeta-zero index to a deterministic 2D point on the 360-degree wheel.
 // Math: zero n is placed at polar angle = the prime spoke p < 360 closest to 360*frac(t_n) degrees,
 // radius = t_n / t_max, scaled to the map. Nodes sit on the 72 prime-spoke corridors, ordered outward by t_n.
 const PRIME_SPOKES = [];

@@ -37,7 +37,7 @@ A scenario match never uses the growth stage, and it does not advance `fieldGame
 - **Warfront** (flat, band, cylinder or globe): structures go on your own half. Ranges, adjacency, walls and pathing use the map's topology through `shared/hex.js` / `topo.js`. The planner's "depth behind the wall" comes from the topology's wall-distance field, so it works on the cylinder's seam front and around the globe's equator. Structures count half a slot against the scaled curved-map unit cap (`map.econ`).
 - **Historical scenario maps** (no wall): structures go on any land the side holds. The planner measures depth from the side's current front line.
 
-## Rollout order (after James's go; restarting the engine ends the current game)
+## Rollout order (after the owner's go; restarting the engine ends the current game)
 
 ### 0. Build the code snapshot once (any machine with the repo at the merge commit)
     git fetch && git checkout <merge sha> (or main at it)
@@ -46,12 +46,12 @@ A scenario match never uses the growth stage, and it does not advance `fieldGame
 
 ### 1. Commander token files first (GC-7, docs-dev/SHOW-COMMANDER-TOKEN.md). Nothing restarts yet
 - **Mac**: `umask 077; [ -s ~/overmind/show/commander.token ] || openssl rand -hex 24 > ~/overmind/show/commander.token`
-- Copy that file over the tailnet to the laptop and the desktop at `C:\BotForge\show\commander.token`.
+- Copy that file over the tailnet to the laptop and the desktop at `<install-dir>\show\commander.token`.
 - Never paste it into chat, never commit it, never print it.
 
 ### 2. Laptop and desktop: stage the new commander code (they keep running the old code until reinstalled)
-    # unpack show-cw.tgz into C:\BotForge\show\cw (replace the folder contents)
-    Copy-Item deploy\show\laptop\run-commander.ps1, deploy\show\laptop\install-task.ps1, deploy\show\laptop\show-off.ps1 C:\BotForge\show\ -Force
+    # unpack show-cw.tgz into <install-dir>\show\cw (replace the folder contents)
+    Copy-Item deploy\show\laptop\run-commander.ps1, deploy\show\laptop\install-task.ps1, deploy\show\laptop\show-off.ps1 <install-dir>\show\ -Force
 
 ### 3. Mac: restart the engine with the upgrades (between games)
     # new show-cw.tgz at ~/overmind/show-cw.tgz, new deploy/show/mac/show-on.sh at ~/overmind/show-on.sh
@@ -68,9 +68,9 @@ A scenario match never uses the growth stage, and it does not advance `fieldGame
 
 ### 4. Reinstall both commanders right after the engine restart (each one only stops its own fighter's processes)
     # laptop
-    powershell -NoProfile -ExecutionPolicy Bypass -File C:\BotForge\show\install-task.ps1 -Fighter Windows -Workers 12 -MaxWidth 8
+    powershell -NoProfile -ExecutionPolicy Bypass -File <install-dir>\show\install-task.ps1 -Fighter Windows -Workers 12 -MaxWidth 8
     # desktop
-    powershell -NoProfile -ExecutionPolicy Bypass -File C:\BotForge\show\install-task.ps1 -Fighter Desktop -Base C:\BotForge\show -Node (Get-Command node).Source -Workers 8 -MaxWidth 16 -Replies 1 -OllamaTask ''
+    powershell -NoProfile -ExecutionPolicy Bypass -File <install-dir>\show\install-task.ps1 -Fighter Desktop -Base <install-dir>\show -Node (Get-Command node).Source -Workers 8 -MaxWidth 16 -Replies 1 -OllamaTask ''
 The wrapper reads commander.token and sends it. Each commander also sends its `X-CW-Client` id: the 6d6f27a duplicate guard, so a leftover older process gets 409 and exits with code 3.
 
 ### 5. Desktop: rebuild the viewer at v=11 (Atlas)
@@ -80,16 +80,16 @@ The wrapper reads commander.token and sends it. Each commander also sends its `X
 The viewer proxy sets `ENGINE_SPECTATOR=1` and adds `X-CW-Spectator: 1`, so the public viewer is read-only. Only the viewer container is touched: the arena containers, Funnel and the firewall stay as they are.
 
 ### 6. Verify
-- `curl -s http://100.113.171.80:8080/api/health` should show:
+- `curl -s http://<mac-tailscale-ip>:8080/api/health` should show:
   - `match.topo.stage` = 1 (shape `band`) and `match.fortify` = true
   - `show.online` with Windows and Desktop true
-- From the desktop, `curl.exe -s -o NUL -w "%{http_code}" "http://100.113.171.80:8080/api/state?side=red"` should give **403** (no token = read-only). With the token header it should give 200 or 503, as in SHOW-COMMANDER-TOKEN.md.
-- https://desktop-oddpnqi.tail63429e.ts.net should load `app.js?v=11`. As the stages advance:
+- From the desktop, `curl.exe -s -o NUL -w "%{http_code}" "http://<mac-tailscale-ip>:8080/api/state?side=red"` should give **403** (no token = read-only). With the token header it should give 200 or 503, as in SHOW-COMMANDER-TOKEN.md.
+- https://<desktop-host>.<tailnet>.ts.net should load `app.js?v=11`. As the stages advance:
   - the band and cylinder draw in 2D;
   - the globe draws in WebGL;
   - structures show as icons in 2D and as small squares on the globe;
   - the trap-intel chips switch between the spectator view and each side's own trap view.
-- Commander logs (`C:\BotForge\show\logs\commander.log`) should show normal turns, with no repeated 403 or 409.
+- Commander logs (`<install-dir>\show\logs\commander.log`) should show normal turns, with no repeated 403 or 409.
 - On the first globe match, watch the compute readout. If a machine keeps missing its budget, lower `SEARCH_MAX_WIDTH` on it, or run the Mac with `MAP_STAGE=4` as a cap.
 - `TURN_CEILING` stays 400: curved games in the smoke batch ended in 83-227 turns.
 
@@ -115,6 +115,6 @@ The viewer proxy sets `ENGINE_SPECTATOR=1` and adds `X-CW-Spectator: 1`, so the 
 - **Token off**: delete `~/overmind/show/commander.token` on the Mac and rerun show-on.sh. Remove `ENGINE_SPECTATOR` from the viewer override and recreate the viewer.
 - **Full code rollback**:
   1. Put back the previous show-cw.tgz and show-on.sh (build them with `git archive` from 6d6f27a) and run show-on.sh.
-  2. Unpack the same archive into `C:\BotForge\show\cw` on the laptop and desktop and rerun install-task.ps1.
+  2. Unpack the same archive into `<install-dir>\show\cw` on the laptop and desktop and rerun install-task.ps1.
   3. Rebuild the viewer from 6d6f27a. That viewer is v=9; browsers refetch because the number changes.
 - koth.json keeps `fieldGames`. To restart growth at stage 1, stop the engine and delete that key, or delete koth.json, which resets the bracket.

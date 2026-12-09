@@ -1,12 +1,18 @@
 # Registers (or re-registers) the scheduled task that keeps the show commander running (restart on failure, watchdog every 5 min, starts at logon).
 # Run once from a normal (non-admin) PowerShell as the logged-in user.
 #   Laptop:   .\install-task.ps1
-#   Desktop:  .\install-task.ps1 -Fighter Desktop -Base C:\BotForge\show -Node "C:\Program Files\nodejs\node.exe" -Workers 14 -OllamaTask ''
+#   Desktop:  .\install-task.ps1 -Fighter Desktop -Base $env:SHOW_BASE -Node "C:\Program Files\nodejs\node.exe" -Workers 14 -OllamaTask ''
 param(
-  [string]$Fighter = 'Windows', [string]$Base = 'C:\BotForge\show', [string]$Node = 'C:\BotForge\tools\node\node.exe',
-  [string]$Model = 'qwen2.5:7b-instruct', [int]$Workers = 12, [int]$MaxWidth = 8, [int]$Replies = 1, [string]$Engine = 'http://100.113.171.80:8080', [string]$OllamaTask = 'CyberBot Ollama',
+  [string]$Fighter = 'Windows', [string]$Base = $env:SHOW_BASE, [string]$Node = $env:SHOW_NODE,
+  [string]$Model = 'qwen2.5:7b-instruct', [int]$Workers = 12, [int]$MaxWidth = 8, [int]$Replies = 1, [string]$Engine = $env:SHOW_ENGINE_URL, [string]$OllamaTask = 'CyberBot Ollama',
   [string]$Brain = '', [string]$Genome = ''   # -Brain overmind -Genome <champion.json>: same trained AI as the Mac engine's fighter
 )
+# Local settings (see deploy/show/ENV-VARS.md): -Base / $env:SHOW_BASE = show folder holding cw\ and logs\; -Engine / $env:SHOW_ENGINE_URL = Mac engine URL;
+# -Node / $env:SHOW_NODE = node.exe (falls back to node.exe on PATH). No machine-specific defaults are kept in the repo.
+if (-not $Base) { Write-Error 'Show folder not set: pass -Base <install-dir>\show or set $env:SHOW_BASE'; exit 1 }
+if (-not $Engine) { Write-Error 'Mac engine URL not set: pass -Engine http://<mac-tailscale-ip>:8080 or set $env:SHOW_ENGINE_URL'; exit 1 }
+if (-not $Node) { $c = Get-Command node -ErrorAction SilentlyContinue; if ($c) { $Node = $c.Source } }
+if (-not $Node) { Write-Error 'node.exe not found: pass -Node <path-to-node.exe> or set $env:SHOW_NODE'; exit 1 }
 $name = "CyberShow Commander ($Fighter)"
 $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""$Base\run-commander.ps1"" -Fighter $Fighter -Base ""$Base"" -Node ""$Node"" -Model $Model -Workers $Workers -MaxWidth $MaxWidth -Replies $Replies -Engine $Engine -OllamaTask ""$OllamaTask"""
 if ($Brain) { $arg += " -Brain $Brain -Genome ""$Genome""" }

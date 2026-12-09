@@ -1,4 +1,4 @@
-"""Map a zeta-zero index to a deterministic 2D point on James's 360-degree wheel.
+"""Map a zeta-zero index to a deterministic 2D point on the 360-degree wheel.
 
 Math: zero n (rho = 1/2 + i*t_n) is placed at polar angle = the prime spoke p < 360
 closest to 360*frac(t_n) degrees, and radius = t_n / t_max, then scaled to the map.
