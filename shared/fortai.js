@@ -111,7 +111,7 @@ function siteScore(k, t, C, st, map, side, layout, mine) {
   const spaced = (kind) => !mine.blk[kind].has(t);
   switch (k) {
     case 'wall': case 'tanktrap': {
-      if (st.wall || layout === 'line') { // a line just behind the wall, in front of what we hold
+      if (layout !== 'ring') { // a line just behind the wall / front, in front of what we hold (checker: every other tile of that line)
         const d0 = k === 'wall' ? 2 : 3; if (Math.abs(dw - d0) > 1) return null;
         if (layout === 'checker' && (r + dw) % 2) return null;
         return -3 * Math.abs(dw - d0) - 0.25 * rowD + 1.5 * choke + (mine.blk.line.has(t) ? 1 : 0);
@@ -165,8 +165,12 @@ function planForts(st, map, side, credits, orders, o = {}) {
   if (mode === 'none') return credits;
   const plan = planFor(o.strat, defense);
   const share = Math.min(0.6, plan.share * (mode === 'dig' ? 2.2 : 1));
-  let budget = Math.min(credits * share, credits - (st.wall ? 0 : 4));
-  if (budget < 1.2) return credits;
+  const reserve = st.wall ? 0 : 4; // battle: keep some credits for units
+  let budget = Math.min(credits * share, credits - reserve);
+  const cheapest = Math.min(...FX.KIND_IDS.map((id) => FX.KINDS[id].cost));
+  const light = !!(defense && defense.posture === 'light');
+  if (budget < cheapest && !light) return credits;
+  if (budget < cheapest && credits - reserve < cheapest) return credits;
   const C = context(st, map, side);
   if (!C.assets.length || !C.cands.length) return credits;
   const mine = (st.forts || []).filter((f) => f.side === side && f.hp > 0).map((f) => ({ k: f.k, t: f.t }));
@@ -186,7 +190,17 @@ function planForts(st, map, side, credits, orders, o = {}) {
   const have = {}; for (const f of mine) have[f.k] = (have[f.k] || 0) + 1;
   const taken = new Set(); const dead = new Set();
   const picks = st._sim ? 1 : FX.LIMITS.perTurn; // look-ahead sims: one structure per simulated turn (cost; the real turn plans all of them)
+  const affordable = () => FX.KIND_IDS.some((id) => w[id] > 0 && !dead.has(id) && FX.KINDS[id].cost <= budget && (have[id] || 0) < FX.KINDS[id].max);
+  // 'light' = fewer structures, not none: a small budget (halved share; build phase after sites; low-credit scenarios) may only
+  // cover the cheapest kind, and if that kind has no site here (e.g. a checker layout with no tank-trap tile) nothing got built.
+  // Allow exactly one structure: raise the budget to the cheapest kind that has a site, never touching the unit reserve.
+  const lightFloor = () => {
+    if (!light || taken.size || affordable()) return;
+    const costs = FX.KIND_IDS.filter((id) => w[id] > 0 && !dead.has(id) && (have[id] || 0) < FX.KINDS[id].max).map((id) => FX.KINDS[id].cost).sort((a, b) => a - b);
+    for (const c of costs) { if (c > credits - reserve) break; if (c > budget) { budget = c; if (affordable()) return; } }
+  };
   for (let n = 0; n < picks; n++) {
+    lightFloor();
     let k = null, kv = -1e9;
     for (const id of FX.KIND_IDS) {
       if (dead.has(id) || !(w[id] > 0)) continue; const K = FX.KINDS[id];

@@ -324,7 +324,8 @@ function scoreMacro(belief, map, side, doc, oppDoc, m, depth, hint, oppMacro) {
     if (hint.targetDc != null && m.focus === hint.targetDc) hv += 6 * w;
     if (hint.targetDc != null && m.hack === hint.targetDc) hv += 4 * w;
     if (hint.cyberBias && hint.cyberBias !== 'auto') hv += (m.cyber === 'disrupt') === (hint.cyberBias === 'disrupt') ? 3 * w : 0;
-    if (hint.defense && hint.defense.posture) hv += (hint.defense.posture === 'dig' && m.fort === 'dig') || ((hint.defense.posture === 'none' || hint.defense.posture === 'light') && m.fort === 'none') ? 3 * w : 0;
+    // 'light' is a lighter defence, not 'no structures': only an explicit 'none' posture favours the no-structures macro
+    if (hint.defense && hint.defense.posture) hv += (hint.defense.posture === 'dig' && m.fort === 'dig') || (hint.defense.posture === 'none' && m.fort === 'none') ? 3 * w : 0;
   }
   return { v, hv, first };
 }
