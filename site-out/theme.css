@@ -1,0 +1,28 @@
+/* Bearded Skulls theme: dark, subtle fractal art (art drawn in theme.js; no images/fonts/CDNs). Static layers only: no per-frame cost. */
+body.skull-theme header{position:relative;background:var(--tri),linear-gradient(180deg,#14283e,#0f2034);border-bottom-color:#2d4a63}
+body.skull-theme header::after{content:"";position:absolute;left:0;right:0;bottom:-9px;height:9px;background:var(--koch) repeat-x left bottom;pointer-events:none;z-index:3}
+.logo{width:35px;height:44px;border:0;border-radius:0;object-fit:contain;background:none;filter:drop-shadow(0 0 7px rgba(255,107,74,.5))}
+body.skull-theme .title b{text-shadow:0 0 12px rgba(226,177,90,.35)}
+body.skull-theme aside{background:var(--tri),var(--raised)}
+body.skull-theme footer{background:var(--tri),var(--raised)}
+/* framed map: gold hairline, dark vignette and fractal vines in the corners */
+body.skull-theme .board::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border:1px solid rgba(226,177,90,.4);box-shadow:inset 0 0 46px rgba(0,0,0,.6),inset 0 0 0 3px rgba(7,16,24,.75),inset 0 0 0 4px rgba(226,177,90,.2)}
+.fil{position:absolute;z-index:1;width:88px;height:88px;color:#E2B15A;opacity:.55;pointer-events:none}.fil svg{width:100%;height:100%;display:block}
+.fil.tl{left:3px;top:3px}.fil.tr{right:3px;top:3px;transform:scaleX(-1)}.fil.bl{left:3px;bottom:3px;transform:scaleY(-1)}.fil.br{right:3px;bottom:3px;transform:scale(-1,-1)}
+/* team crests on the scoreboard */
+.team{position:relative}.team .crest{position:absolute;right:6px;top:6px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.55))}
+.team.red{background:linear-gradient(135deg,rgba(255,107,74,.16),rgba(255,107,74,0) 65%),var(--raised2)}.team.blue{background:linear-gradient(225deg,rgba(61,220,255,.16),rgba(61,220,255,0) 65%),var(--raised2)}
+/* victory screen */
+.banner.victory{display:flex;flex-direction:column;align-items:center;padding:14px 26px 16px;background:radial-gradient(circle at 50% 0,rgba(226,177,90,.14),rgba(10,22,36,.96) 70%),rgba(10,22,36,.96);box-shadow:0 0 40px rgba(0,0,0,.7),0 0 26px var(--vc,#E2B15A)}
+.banner.v-red{--vc:rgba(255,107,74,.55);border-color:var(--red)}.banner.v-blue{--vc:rgba(61,220,255,.5);border-color:var(--blue)}
+.banner.victory .vcrest{margin:0 0 6px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.6));animation:crestIn .7s cubic-bezier(.2,1.4,.4,1)}
+@keyframes crestIn{0%{transform:scale(.4) translateY(10px);opacity:0}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.banner.victory .vcrest{animation:none}}
+@media (max-width:820px){
+  .fil.tr{display:none}
+  .logo{width:30px;height:38px}
+  .fil{width:54px;height:54px;opacity:.5}
+  body.skull-theme .board::before{box-shadow:inset 0 0 26px rgba(0,0,0,.6),inset 0 0 0 2px rgba(7,16,24,.75),inset 0 0 0 3px rgba(226,177,90,.2)}
+  .team .crest{width:26px;height:35px;right:5px;top:4px}
+  .banner.victory{padding:10px 20px 12px}.banner.victory .vcrest{width:62px;height:83px}
+}

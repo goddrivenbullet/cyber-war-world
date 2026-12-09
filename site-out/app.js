@@ -363,8 +363,13 @@
     const idx = await initIndex();
     // ?replay= / ?range= only accept same-site relative paths (no outside data)
     const safe = (u) => typeof u === 'string' && /^[\w./-]+$/.test(u) && !u.includes('..') && !u.startsWith('/');
-    if (q.get('replay') && safe(q.get('replay'))) loadUrl(q.get('replay'));
-    else if (q.get('range') && safe(q.get('range'))) loadUrl(q.get('range'));
+    const showInSel = (u) => { // keep the dropdown in step with the replay actually loaded (name shown as plain text)
+      const sel = $('matchSel'); let o = Array.from(sel.options).find((x) => x.value === u);
+      if (!o) { o = opt(u, 'replay · ' + u.split('/').pop()); sel.appendChild(o); }
+      sel.value = u;
+    };
+    if (q.get('replay') && safe(q.get('replay'))) { showInSel(q.get('replay')); loadUrl(q.get('replay')); }
+    else if (q.get('range') && safe(q.get('range'))) { showInSel(q.get('range')); loadUrl(q.get('range')); }
     else if (CFG.live) connectLive();
     else if (idx && idx.matches.length) { $('matchSel').value = idx.matches[0].file; loadUrl(idx.matches[0].file); }
   })();

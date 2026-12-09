@@ -5,7 +5,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), net = 
 const PORT = +(process.env.PORT || 8090), ENGINE = process.env.ENGINE_URL || 'http://engine:8080';
 const PUB = path.join(__dirname, 'public'), DATA = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const E = new URL(ENGINE);
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jsonl': 'application/x-ndjson', '.jpg': 'image/jpeg', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jsonl': 'application/x-ndjson', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.png': 'image/png' };
 function feeds() {
   const out = [];
   for (const dir of ['', 'bloch']) {
