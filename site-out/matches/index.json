@@ -1,59 +1,48 @@
 {
   "matches": [
     {
-      "file": "matches/us40-seed5-cyber-vs-ground.json",
-      "title": "us40 · seed 5 · cyber vs ground → BLUE (T61)",
-      "seed": 5,
+      "file": "matches/rec-us40-seed7.json",
+      "title": "us40 · seed 7 · cyber vs balanced → RED (T109)",
+      "seed": 7,
       "red": "cyber",
-      "blue": "ground",
-      "winner": "blue",
-      "turns": 61,
-      "bytes": 218186,
-      "gzipBytes": 23614
-    },
-    {
-      "file": "matches/us40-seed12-balanced-vs-cyber.json",
-      "title": "us40 · seed 12 · balanced vs cyber → BLUE (T101)",
-      "seed": 12,
-      "red": "balanced",
-      "blue": "cyber",
-      "winner": "blue",
-      "turns": 101,
-      "bytes": 359930,
-      "gzipBytes": 37114
-    },
-    {
-      "file": "matches/us40-seed3-ground-vs-balanced.json",
-      "title": "us40 · seed 3 · ground vs balanced → BLUE (T45)",
-      "seed": 3,
-      "red": "ground",
       "blue": "balanced",
-      "winner": "blue",
-      "turns": 45,
-      "bytes": 151795,
-      "gzipBytes": 17249
+      "winner": "red",
+      "turns": 109,
+      "bytes": 488252,
+      "gzipBytes": 43023
     },
     {
-      "file": "matches/loop-19596314-fractal57-seed889597-balanced-vs-cyber.json",
-      "title": "fractal57 · seed 889597 · balanced vs cyber → RED (T52)",
-      "seed": 889597,
+      "file": "matches/rec-fractal60-seed11.json",
+      "title": "fractal60 · seed 11 · ground vs cyber → RED (T88)",
+      "seed": 11,
+      "red": "ground",
+      "blue": "cyber",
+      "winner": "red",
+      "turns": 88,
+      "bytes": 660755,
+      "gzipBytes": 65786
+    },
+    {
+      "file": "matches/rec-us40-seed4.json",
+      "title": "us40 · seed 4 · balanced vs ground → RED (T129)",
+      "seed": 4,
+      "red": "balanced",
+      "blue": "ground",
+      "winner": "red",
+      "turns": 129,
+      "bytes": 556172,
+      "gzipBytes": 60617
+    },
+    {
+      "file": "matches/rec-fractal50-seed9.json",
+      "title": "fractal50 · seed 9 · balanced vs cyber → RED (T61)",
+      "seed": 9,
       "red": "balanced",
       "blue": "cyber",
       "winner": "red",
-      "turns": 52,
-      "bytes": 264473,
-      "gzipBytes": 25506
-    },
-    {
-      "file": "matches/loop-19599116-fractal38-seed510726-balanced-vs-cyber.json",
-      "title": "fractal38 · seed 510726 · balanced vs cyber → RED (T47)",
-      "seed": 510726,
-      "red": "balanced",
-      "blue": "cyber",
-      "winner": "red",
-      "turns": 47,
-      "bytes": 142537,
-      "gzipBytes": 15843
+      "turns": 61,
+      "bytes": 321465,
+      "gzipBytes": 35211
     }
   ],
   "feeds": [

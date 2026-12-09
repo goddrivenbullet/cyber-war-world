@@ -1,0 +1,76 @@
+# Sealed arena for James's desktop (standalone compose file).
+#   docker network create --internal cyberwar-arena      (once)
+#   docker compose -f docker-compose.arena.yml up --build
+# - engine + both commanders live ONLY on cyberwar-arena (internal: no internet, no LAN, no host).
+# - llm-gw is the single bridge out: it relays only TCP 11434 to native Windows Ollama.
+# - Defaults run exactly ONE match (LOOP=0, MAX_MATCHES=1). No viewer, no published ports.
+name: cyber-war-arena
+x-app: &app
+  build: .
+  image: cyber-war-world:v0
+  restart: "no"
+  networks: [arena]
+services:
+  engine:
+    <<: *app
+    command: ["node", "engine/server.js"]
+    environment:
+      SEED: ${SEED:-1}
+      MAP_KIND: ${MAP_KIND:-us}           # us | fractal | planet
+      MAP_SIZE: ${MAP_SIZE:-40}
+      TURN_CEILING: ${TURN_CEILING:-5000}     # anti-infinite-loop ceiling only (logs an anomaly); there is no turn-limit draw
+      BREAKER_TURNS: ${BREAKER_TURNS:-25}     # turns without net progress before the stalemate-breaker starts
+      BREAKER_STEP: ${BREAKER_STEP:-6}        # turns per breaker stage
+      BREAKER_BAND: ${BREAKER_BAND:-0.03}     # asset-margin move that counts as net progress
+      MEMORY_DIR: /data/memory
+      AUTO_MAP: ${AUTO_MAP:-0}            # 1 = last match's winner designs the next fractal map
+      SCENARIO: ${SCENARIO:-}             # optional: scenario file in scenarios/ (e.g. tiny-corridor)
+      RED_SOURCE: ${RED_SOURCE:-ai}       # ai | human | replay (order source per side)
+      BLUE_SOURCE: ${BLUE_SOURCE:-ai}
+      HUMAN_TIMEOUT_MS: ${HUMAN_TIMEOUT_MS:-60000}
+      HUMAN_FALLBACK: ${HUMAN_FALLBACK:-ai}   # ai | hold
+      TURN_DELAY_MS: ${TURN_DELAY_MS:-700}
+      LOOP: ${LOOP:-0}
+      MAX_MATCHES: ${MAX_MATCHES:-1}
+      DATA_DIR: /data
+    volumes: ["./data/replays:/data/replays", "./data/memory:/data/memory"]
+  ai-red:
+    <<: *app
+    command: ["node", "ai/agent.js"]
+    environment:
+      SIDE: red
+      DOCTRINE: ${RED_DOCTRINE:-cyber}
+      LOOKAHEAD: ${LOOKAHEAD:-2}
+      ENGINE_URL: http://engine:8080
+      OLLAMA_URL: http://llm-gw:11434
+      AI_MODEL: ${AI_MODEL:-qwen2.5:7b-instruct}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-20000}
+      LLM_EVERY_N_TURNS: ${LLM_EVERY_N_TURNS:-5}
+      LLM_DESIGN_EVERY: ${LLM_DESIGN_EVERY:-20}   # turns between optional LLM design proposals (always physics-validated)
+    depends_on: [engine, llm-gw]
+  ai-blue:
+    <<: *app
+    command: ["node", "ai/agent.js"]
+    environment:
+      SIDE: blue
+      DOCTRINE: ${BLUE_DOCTRINE:-balanced}
+      LOOKAHEAD: ${LOOKAHEAD:-2}
+      ENGINE_URL: http://engine:8080
+      OLLAMA_URL: http://llm-gw:11434
+      AI_MODEL: ${AI_MODEL:-qwen2.5:7b-instruct}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-20000}
+      LLM_EVERY_N_TURNS: ${LLM_EVERY_N_TURNS:-5}
+      LLM_DESIGN_EVERY: ${LLM_DESIGN_EVERY:-20}   # turns between optional LLM design proposals (always physics-validated)
+    depends_on: [engine, llm-gw]
+  llm-gw:
+    image: node:22-alpine
+    restart: "no"
+    command: ["node", "/gw/llm-gw.js"]
+    volumes: ["./arena/llm-gw.js:/gw/llm-gw.js:ro"]
+    networks: [arena, llmlink]
+networks:
+  arena:
+    name: cyberwar-arena
+    external: true
+  llmlink:
+    driver: bridge
