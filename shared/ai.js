@@ -298,13 +298,14 @@ function macroList(belief, map, side, doc, width, hint) {
   return { macros, ranks };
 }
 // Score one macro by simulating depth turns of both sides (the cost the parallel search spreads over worker threads).
-function scoreMacro(belief, map, side, doc, oppDoc, m, depth, hint) {
+function scoreMacro(belief, map, side, doc, oppDoc, m, depth, hint, oppMacro) {
   let sim = R.clone(belief); sim.maxTurns = belief.maxTurns; sim._sim = true; sim._quietCeiling = true;
   let first = null;
   for (let d = 0; d < depth && !sim.winner; d++) {
     const mine = planOrders(sim, map, side, doc, m);
     if (!first) first = mine;
-    const theirs = planOrders(sim, map, R.OTHER[side], oppDoc, greedyMacro(sim, map, R.OTHER[side], oppDoc));
+    // oppMacro (optional): a specific opponent reply to test against instead of the opponent's single greedy plan (robust "reply" search)
+    const theirs = planOrders(sim, map, R.OTHER[side], oppDoc, oppMacro || greedyMacro(sim, map, R.OTHER[side], oppDoc));
     R.resolveTurn(sim, map, { [side]: mine, [R.OTHER[side]]: theirs });
   }
   const v = evaluate(sim, map, side, doc) + (m.cyber === 'disrupt' ? getD(doc).disruptBias * 3 : 0);
@@ -343,7 +344,7 @@ async function decideAsync(view, map, cfg = {}) {
   const rungs = []; for (const w of [p.width, 4, 5, 6, 8, 10, 12, 16, 24]) if (w >= p.width && w <= maxW && !rungs.some((r) => r[1] === w)) rungs.push([p.depth, w]);
   for (let d = p.depth + 1; d <= maxD; d++) rungs.push([d, Math.min(maxW, 6)]);
   S.pool.beginTurn({ belief: p.belief, side: p.side, doc: p.D1, oppDoc: p.oppDoc, hint: p.hint });
-  let best = null, ranks = null, reached = { depth: 0, width: 0, macros: 0 }, tasks = 0, lastMs = 0, lastN = 0;
+  let best = null, ranks = null, reached = { depth: 0, width: 0, macros: 0 }, tasks = 0, lastMs = 0, lastN = 0, lastOut = null;
   for (const [d, w] of rungs) {
     const L = macroList(p.belief, map, p.side, p.D1, w, p.hint);
     if (reached.depth) { // would this rung still finish before the deadline? (cost grows about linearly with depth and macro count)
@@ -354,9 +355,32 @@ async function decideAsync(view, map, cfg = {}) {
     const out = L.macros.length === 1 ? null : await S.pool.scoreAll(L.macros, d, S.deadline - reserve);
     if (L.macros.length === 1) { best = { macro: L.macros[0], score: 0, first: null }; ranks = L.ranks; reached = { depth: 0, width: w, macros: 1 }; break; }
     if (!out) break; // ran out of time mid-rung: keep the last completed rung
-    tasks += L.macros.length; lastMs = Date.now() - t1; lastN = L.macros.length; ranks = L.ranks;
+    tasks += L.macros.length; lastMs = Date.now() - t1; lastN = L.macros.length; ranks = L.ranks; lastOut = out;
     let b = null; out.forEach((r, i) => { const s = r.v + r.hv; if (!b || s > b.score) b = { macro: L.macros[i], score: s, hintBonus: r.hv }; });
     best = b; reached = { depth: d, width: w, macros: L.macros.length };
+  }
+  // REPLY ROUNDS (SEARCH_REPLIES, default 1 = off): once the width ladder is done, spend whatever is left of the time budget
+  // re-scoring the SAME candidate plans against other plausible opponent replies (the opponent's 2nd, 3rd ... ranked plan) and average the results.
+  // Depth stays at the base depth (A/B: deeper lost). More replies = more of the machine's spare compute turned into a less one-sided evaluation.
+  let replies = 1;
+  if (best && S.pool && (S.replies || 1) > 1 && reached.depth) {
+    const mine = macroList(p.belief, map, p.side, p.D1, reached.width, p.hint).macros;
+    const foe = R.OTHER[p.side];
+    const oppAll = macroList(p.belief, map, foe, p.oppDoc, 6, null).macros;
+    const opps = [null, ...oppAll.slice(1, S.replies)]; // reply 0 = the greedy opponent already used above
+    const sum = new Array(mine.length).fill(0), cnt = new Array(mine.length).fill(0);
+    // seed with the greedy-reply scores of the last completed rung (same candidate list)
+    const base = lastOut; if (base && base.length === mine.length) base.forEach((r, i) => { sum[i] += r.v + r.hv; cnt[i]++; });
+    let perRound = lastMs * 1.2;
+    for (let k = 1; k < opps.length && cnt[0] > 0; k++) {
+      if (Date.now() + perRound + reserve > S.deadline) break;
+      const t1 = Date.now();
+      const out = await S.pool.scoreAll(mine, reached.depth, S.deadline - reserve, opps[k]);
+      if (!out) break;
+      out.forEach((r, i) => { sum[i] += r.v + r.hv; cnt[i]++; });
+      perRound = Math.max(perRound * 0.5, (Date.now() - t1) * 1.2); replies++; tasks += mine.length;
+    }
+    if (replies > 1) { let bi = 0; for (let i = 1; i < sum.length; i++) if (sum[i] / cnt[i] > sum[bi] / cnt[bi]) bi = i; best = { macro: mine[bi], score: sum[bi] / cnt[bi], hintBonus: 0 }; }
   }
   if (!best) { const r = decideCore(p.belief, map, p.side, p.D1, Math.min(1, p.depth), 2, p.hint, p.oppDoc, p.eng); r.search = { depth: 1, width: 2, macros: 0, ms: Date.now() - t0, tasks, fallback: true, workers: S.pool.size }; r.doctrine = p.D0.name; r.hinted = !!p.hint; if (p.strat && r.macro) r.macro.strategy = p.strat.name; return r; }
   const res = { macro: best.macro, score: best.score, hintBonus: best.hintBonus };
@@ -364,7 +388,7 @@ async function decideAsync(view, map, cfg = {}) {
   delete res.macro.ranks; delete res.macro.strat;
   if (p.strat && res.macro) res.macro.strategy = p.strat.name;
   res.doctrine = p.D0.name; res.hinted = !!p.hint;
-  res.search = { ...reached, ms: Date.now() - t0, tasks, workers: S.pool.size };
+  res.search = { ...reached, replies, ms: Date.now() - t0, tasks, workers: S.pool.size };
   return res;
 }
 
@@ -531,4 +555,4 @@ function stagingSlot(st, map, side, want, u, claimed) {
   return -1;
 }
 
-module.exports = { STRATEGIES, normalizeStrategy, pickStrategy, planBuildPhase, wfProduce, DOCTRINES, decide, decideAsync, scoreMacro, planOrders, evaluate, rankTargets, planResearch, SEED_DESIGNS };
+module.exports = { scoreMacro, macroList, STRATEGIES, normalizeStrategy, pickStrategy, planBuildPhase, wfProduce, DOCTRINES, decide, decideAsync, scoreMacro, planOrders, evaluate, rankTargets, planResearch, SEED_DESIGNS };

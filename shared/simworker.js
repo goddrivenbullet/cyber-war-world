@@ -9,7 +9,7 @@ parentPort.on('message', (m) => {
   else if (m.t === 'state') st = m;
   else if (m.t === 'task') {
     let out;
-    try { const r = AI.scoreMacro(st.belief, map, st.side, st.doc, st.oppDoc, m.macro, m.depth, st.hint); out = { id: m.id, epoch: m.epoch, v: r.v, hv: r.hv }; }
+    try { const r = AI.scoreMacro(st.belief, map, st.side, st.doc, st.oppDoc, m.macro, m.depth, st.hint, m.opp || null); out = { id: m.id, epoch: m.epoch, v: r.v, hv: r.hv }; }
     catch (e) { out = { id: m.id, epoch: m.epoch, err: String(e && e.message || e) }; }
     parentPort.postMessage(out);
   }

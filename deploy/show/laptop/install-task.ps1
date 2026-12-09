@@ -4,10 +4,10 @@
 #   Desktop:  .\install-task.ps1 -Fighter Desktop -Base C:\BotForge\show -Node "C:\Program Files\nodejs\node.exe" -Workers 14 -OllamaTask ''
 param(
   [string]$Fighter = 'Windows', [string]$Base = 'C:\BotForge\show', [string]$Node = 'C:\BotForge\tools\node\node.exe',
-  [string]$Model = 'qwen2.5:7b-instruct', [int]$Workers = 12, [string]$Engine = 'http://100.113.171.80:8080', [string]$OllamaTask = 'CyberBot Ollama'
+  [string]$Model = 'qwen2.5:7b-instruct', [int]$Workers = 12, [int]$MaxWidth = 8, [int]$Replies = 1, [string]$Engine = 'http://100.113.171.80:8080', [string]$OllamaTask = 'CyberBot Ollama'
 )
 $name = "CyberShow Commander ($Fighter)"
-$arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""$Base\run-commander.ps1"" -Fighter $Fighter -Base ""$Base"" -Node ""$Node"" -Model $Model -Workers $Workers -Engine $Engine -OllamaTask ""$OllamaTask"""
+$arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""$Base\run-commander.ps1"" -Fighter $Fighter -Base ""$Base"" -Node ""$Node"" -Model $Model -Workers $Workers -MaxWidth $MaxWidth -Replies $Replies -Engine $Engine -OllamaTask ""$OllamaTask"""
 $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
 $t1 = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)   # watchdog: relaunch if the wrapper died (a running one is never doubled)

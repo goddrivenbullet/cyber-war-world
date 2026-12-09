@@ -2,7 +2,7 @@
 // Authoritative world engine: runs the turn loop, serves fogged state to each AI
 // commander, takes their orders, streams frames to spectators over WebSocket and
 // saves replays (+ range-schema .jsonl). Everything is simulated; nothing touches a real network.
-const http = require('http'), fs = require('fs'), path = require('path');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const R = require('../shared/rules');
 const AI = require('../shared/ai');
 const { generateMap } = require('../shared/gen');
@@ -85,7 +85,7 @@ function kothForfeit(missing) {
 // BUDGET_PCT>0: the ENGINE enforces one per-turn compute budget for every non-human commander = BUDGET_PCT x BUILD_DELAY_MS (wall up) or TURN_DELAY_MS (war).
 // Orders that miss it are discarded and the side repeats its last orders (minus builds). Turn pace stays max(delay, compute).
 // SEARCH_WORKERS>0: the in-engine Overmind searches with that many worker threads (parallel iterative-deepening look-ahead inside its budget).
-const BUDGET_PCT = +env('BUDGET_PCT', 0), SEARCH_WORKERS = +env('SEARCH_WORKERS', 0), SEARCH_MAX_DEPTH = +env('SEARCH_MAX_DEPTH', 0) || undefined, SEARCH_MAX_WIDTH = +env('SEARCH_MAX_WIDTH', 8), OM_SAFETY = +env('OVERMIND_SAFETY_MS', 60);
+const BUDGET_PCT = +env('BUDGET_PCT', 0), SEARCH_WORKERS = +env('SEARCH_WORKERS', 0), SEARCH_MAX_DEPTH = +env('SEARCH_MAX_DEPTH', 0) || undefined, SEARCH_MAX_WIDTH = +env('SEARCH_MAX_WIDTH', 8), SEARCH_REPLIES = Math.max(1, +env('SEARCH_REPLIES', 1)), OM_SAFETY = +env('OVERMIND_SAFETY_MS', 60);
 const POOL = SEARCH_WORKERS > 0 ? new SimPool(SEARCH_WORKERS) : null;
 const OM_LLM = env('OVERMIND_LLM', '0') === '1' ? new StrategyAdvisor(llmConfig({ ...process.env, AI_MODEL: env('OVERMIND_MODEL', 'qwen3:8b'), OLLAMA_URL: env('OVERMIND_OLLAMA_URL', 'http://127.0.0.1:11434'), LLM_TIMEOUT_MS: env('OVERMIND_LLM_TIMEOUT_MS', '20000'), LLM_EVERY_N_TURNS: env('OVERMIND_LLM_EVERY', '5') }), (m) => console.log(new Date().toISOString(), '[overmind-llm] ' + m)) : null;
 let omLlmMatch = null;
@@ -101,7 +101,7 @@ const SRC = new OrderSources(); // per-side order source: ai (default) | human |
 SRC.searchProvider = () => { // same clock as the remote commander: the turn's budget, minus a small safety margin
   if (!POOL || !M || !M.budget) return null;
   POOL.setMap(M.map, M.id + ':' + M.map.dcs.length);
-  return { pool: POOL, deadline: M.turnT0 + M.budget - OM_SAFETY, maxDepth: SEARCH_MAX_DEPTH, maxWidth: SEARCH_MAX_WIDTH, reserveMs: 100 };
+  return { pool: POOL, deadline: M.turnT0 + M.budget - OM_SAFETY, maxDepth: SEARCH_MAX_DEPTH, maxWidth: SEARCH_MAX_WIDTH, replies: SEARCH_REPLIES, reserveMs: 100 };
 };
 SRC.advisorFor = (side, matchId) => { if (!OM_LLM) return null; if (omLlmMatch !== matchId) { omLlmMatch = matchId; OM_LLM.hint = null; OM_LLM.lastAsked = -1e9; } return OM_LLM; };
 
@@ -139,7 +139,7 @@ async function collectFromSource(side, aiFallback) { return SRC.get(side, M.st, 
 const meta = () => ({ wall: !!M.st.wall, matchId: M.id, seed: M.seed, kind: M.map.kind, size: M.map.W, red: M.names ? M.names.red : M.registered.red?.doctrine || '?', blue: M.names ? M.names.blue : M.registered.blue?.doctrine || '?', names: M.names || undefined, show: showState(), winner: M.st.winner, reason: M.st.reason, turns: M.st.turn });
 // Live "compute" readout: per side, what the machine behind it is doing (remote commander reports its own numbers with its orders).
 const num = (v, lo, hi) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : null);
-function cleanTele(t) { t = t && typeof t === 'object' ? t : {}; return { cpu: num(t.cpu, 0, 100), gpu: num(t.gpu, 0, 100), ram: num(t.ram, 0, 100), cores: num(t.cores, 1, 512), depth: num(t.depth, 0, 99), width: num(t.width, 0, 99), macros: num(t.macros, 0, 9999), ms: num(t.ms, 0, 600000), workers: num(t.workers, 0, 512), llm: typeof t.llm === 'string' ? t.llm.slice(0, 40) : null, model: typeof t.model === 'string' ? t.model.slice(0, 30) : null }; }
+function cleanTele(t) { t = t && typeof t === 'object' ? t : {}; return { cpu: num(t.cpu, 0, 100), gpu: num(t.gpu, 0, 100), ram: num(t.ram, 0, 100), cores: num(t.cores, 1, 512), depth: num(t.depth, 0, 99), width: num(t.width, 0, 99), macros: num(t.macros, 0, 9999), ms: num(t.ms, 0, 600000), workers: num(t.workers, 0, 512), replies: num(t.replies, 0, 99), llm: typeof t.llm === 'string' ? t.llm.slice(0, 40) : null, model: typeof t.model === 'string' ? t.model.slice(0, 30) : null }; }
 function computeOut(took) {
   const out = {};
   for (const s of R.SIDES) {
@@ -261,6 +261,23 @@ const peerRole = (sock) => {
   const ip = String(sock.remoteAddress || '').replace(/^::ffff:/, '');
   return ALLOW.includes(ip) ? 'full' : SPEC.includes(ip) ? 'spec' : null;
 };
+// Per-CONNECTION role (a viewer and a commander can share one IP, e.g. the desktop). Two optional, independent downgrades to read-only:
+//   X-CW-Spectator: 1        the viewer proxy adds this to every request it forwards and strips any commander credential, so its connections are read-only
+//   COMMANDER_TOKEN=<secret> when set on the engine, commander (full) rights also need the same secret in the X-CW-Commander-Token header
+//                            (or Authorization: Bearer <secret>). Kept in local env only, never committed or logged. Unset = old behaviour.
+const CMD_TOKEN = process.env.COMMANDER_TOKEN || '';
+const sameSecret = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+const connRole = (req) => {
+  const base = peerRole(req.socket);
+  if (base !== 'full') return base;
+  if (String(req.headers['x-cw-spectator'] || '') === '1') return 'spec';
+  if (CMD_TOKEN) {
+    const h = req.headers['x-cw-commander-token'], auth = String(req.headers['authorization'] || '');
+    const got = typeof h === 'string' ? h : auth.replace(/^Bearer\s+/i, '') === auth ? '' : auth.replace(/^Bearer\s+/i, '');
+    if (!got || !sameSecret(got, CMD_TOKEN)) return 'spec';
+  }
+  return base;
+};
 const SPEC_OK = (p) => p === '/api/health' || p === '/api/map' || p === '/api/frames' || p === '/api/score' || p === '/api/index' || p === '/api/range-events' || p === '/api/replays' || p.startsWith('/api/replays/');
 // Finished-match ledger straight from the replay files on disk (meta sits at the head of each file; read once, remembered).
 const metaCache = {};
@@ -291,7 +308,7 @@ function replayIndex() {
   });
 }
 const server = http.createServer(async (req, res) => {
-  const role = peerRole(req.socket);
+  const role = connRole(req);
   if (!role) return req.socket.destroy();
   if (role === 'spec' && !(req.method === 'GET' && SPEC_OK(new URL(req.url, 'http://x').pathname))) return send(res, 403, { error: 'read-only spectator' });
   const u = new URL(req.url, 'http://x'), side = u.searchParams.get('side');
@@ -342,7 +359,7 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { send(res, 500, { error: String(e) }); }
 });
 server.on('upgrade', (req, socket) => {
-  if (!peerRole(socket) || !req.url.startsWith('/ws')) return socket.destroy();
+  if (!connRole(req) || !req.url.startsWith('/ws')) return socket.destroy();
   const c = WS.accept(req, socket); if (!c) return;
   clients.add(c); if (M) c.send(JSON.stringify(hello()));
 });

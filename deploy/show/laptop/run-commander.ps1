@@ -8,6 +8,8 @@ param(
   [string]$Node = 'C:\BotForge\tools\node\node.exe',
   [string]$Model = 'qwen2.5:7b-instruct',
   [int]$Workers = 12,                                 # search threads: leave about 2 for the OS + Ollama (cores-2 on the desktop)
+  [int]$MaxWidth = 8,                                 # widest look-ahead rung (depth stays 2). Desktop: 16 (more candidate plans, uses spare time budget)
+  [int]$Replies = 1,                                  # opponent replies averaged over with whatever time budget is left (1 = off)
   [string]$Engine = 'http://100.113.171.80:8080',     # Mac Mini engine, Tailscale address
   [string]$OllamaTask = 'CyberBot Ollama'             # scheduled task that keeps Ollama up on this machine ('' = start 'ollama serve' directly)
 )
@@ -28,9 +30,10 @@ try {
   }
   try { Invoke-RestMethod http://127.0.0.1:11434/api/generate -Method Post -ContentType 'application/json' -Body (@{ model = $Model; prompt = 'ok'; stream = $false; keep_alive = '24h'; options = @{ num_predict = 1 } } | ConvertTo-Json) -TimeoutSec 180 | Out-Null; Log "model $Model loaded (keep_alive 24h)" } catch { Log "model preload failed: $_" }
   while ($true) {
+    if (Test-Path "$B\commander.token") { $env:COMMANDER_TOKEN = (Get-Content "$B\commander.token" -Raw).Trim() }   # local file only, never printed
     $env:ENGINE_URL = $Engine; $env:SIDE = 'auto'; $env:FIGHTER = $Fighter; $env:DOCTRINE = 'cyber'; $env:LOOKAHEAD = '2'; $env:WIDTH = '3'
     $env:OLLAMA_URL = 'http://127.0.0.1:11434'; $env:AI_MODEL = $Model; $env:LLM_TIMEOUT_MS = '60000'; $env:LLM_EVERY_N_TURNS = '5'; $env:LLM_DESIGN_EVERY = '1000000'
-    $env:PLAN_FIRST = '1'; $env:PLAN_WAIT_MS = '45000'; $env:SEARCH_WORKERS = "$Workers"; $env:SEARCH_MAX_WIDTH = '8'; $env:SEARCH_SAFETY_MS = '250'; $env:NODE_NO_WARNINGS = '1'
+    $env:PLAN_FIRST = '1'; $env:PLAN_WAIT_MS = '45000'; $env:SEARCH_WORKERS = "$Workers"; $env:SEARCH_MAX_WIDTH = "$MaxWidth"; $env:SEARCH_REPLIES = "$Replies"; $env:SEARCH_SAFETY_MS = '250'; $env:NODE_NO_WARNINGS = '1'
     $p = Start-Process -FilePath $Node -ArgumentList 'ai/agent.js' -WorkingDirectory "$B\cw" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$L\commander.log" -RedirectStandardError "$L\commander.err"
     try { $p.PriorityClass = 'High' } catch {}
     Log "commander ($Fighter) started pid $($p.Id) (High priority, $Workers search workers, $Model)"
