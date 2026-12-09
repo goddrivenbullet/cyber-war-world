@@ -89,10 +89,14 @@ async function generation() {
   // opponents this generation: mostly the arena's best commander, the rest of the arena, fixed presets, past champions
   const seeds = Array.from({ length: Math.ceil(C.games / 2) }, (_, i) => 100000 + S.gen * 101 + i);
   const presets = Object.keys(require('../shared/ai').STRATEGIES);
-  const opps = seeds.map(() => { const x = r();
-    if (x < 0.45) return { kind: 'arena', doctrine: S.arenaBest.doctrine };
-    if (x < 0.7) return { kind: 'arena', doctrine: ['cyber', 'ground', 'balanced'][Math.floor(r() * 3)] };
-    if (x < 0.88 || !S.hall.length) return { kind: 'preset', doctrine: S.arenaBest.doctrine, plan: presets[Math.floor(r() * presets.length)] };
+  // Curriculum: once the population beats the arena easily (fitness >= 0.85), lean on the strongest openings in the
+  // strategy database and on past champions so selection keeps finding real improvements.
+  const hard = S.pop.some((p) => p.fit != null && p.fit >= 0.85);
+  const strong = db.top(db.a.byClass, 30, 3).map((c) => c.name).filter((n) => presets.includes(n));
+  const opps = seeds.map(() => { const x = r(), cut = hard ? [0.3, 0.4, 0.65] : [0.45, 0.7, 0.88];
+    if (x < cut[0]) return { kind: 'arena', doctrine: S.arenaBest.doctrine };
+    if (x < cut[1]) return { kind: 'arena', doctrine: ['cyber', 'ground', 'balanced'][Math.floor(r() * 3)] };
+    if (x < cut[2] || !S.hall.length) { const pool = hard && strong.length ? strong : presets; return { kind: 'preset', doctrine: S.arenaBest.doctrine, plan: pool[Math.floor(r() * pool.length)] }; }
     return { kind: 'overmind', genome: S.hall[Math.floor(r() * S.hall.length)] }; });
   const jobs = [];
   S.pop.forEach((p, pi) => seeds.forEach((seed, si) => {
