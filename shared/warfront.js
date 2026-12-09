@@ -37,7 +37,7 @@ function presetPlan(name, m, side) {
 // The AI commander's orders for one side (what ai/agent.js sends, minus the optional LLM).
 function aiOrders(m, side, cfg = {}) {
   const view = R.sideView(m.st, m.map, side);
-  const d = AI.decide(view, m.map, { doctrine: cfg.doctrine || 'balanced', depth: cfg.depth ?? 1, width: cfg.width, strategy: cfg.plan || null });
+  const d = AI.decide(view, m.map, { doctrine: cfg.doctrine || 'balanced', depth: cfg.depth ?? 1, width: cfg.width, strategy: cfg.plan || null, ...(cfg.fortMode ? { fortMode: cfg.fortMode } : {}) });
   return d.orders;
 }
 // A human side: a war plan the player picked, sites the player placed (build phase), an optional rally
@@ -122,6 +122,8 @@ function checkInvariants(m) {
     const fac = st.units.filter((u) => u.side === s && R.spec(st, u).factory).length; if (fac > R.WF.maxFactories) v.push('too many factories ' + s);
   }
   if (map.dcs.length !== st.dcs.length) v.push('dc list mismatch');
+  if (st.fortify) { const seen = new Set(); for (const f of st.forts || []) { const K = R.FX.KINDS[f.k]; if (!K) { v.push('unknown structure ' + f.k); continue; } if (!(f.hp > 0) || f.hp > K.hp + 1e-6) v.push('structure hp ' + f.k + ' ' + f.hp); if (seen.has(f.t)) v.push('two structures on one tile'); seen.add(f.t); if (map.wall && R.halfOf(map, f.t) !== f.side) v.push('structure outside own half ' + f.k); }
+    for (const s of R.SIDES) for (const k of R.FX.KIND_IDS) if (R.FX.count(st, s, k) > R.FX.KINDS[k].max) v.push('too many ' + k + ' ' + s); }
   for (const d of map.dcs) if (d.built != null && R.halfOf(map, d.t) !== d.home) v.push('datacenter outside own half');
   if (st.winner && st.winner !== 'draw' && alive(st, st.winner) === false) v.push('winner has nothing left');
   if (st.winner && st.winner !== 'draw' && alive(st, R.OTHER[st.winner]) && st.reason === 'elimination') v.push('loser still alive');
@@ -130,7 +132,8 @@ function checkInvariants(m) {
 // Deterministic fingerprint (desync check for future online PvP; replay identity in reports).
 function stateHash(m) {
   const { st } = m; let h = 2166136261 >>> 0;
-  const s = st.turn + '|' + st.owner.join('') + '|' + st.units.map((u) => u.id + u.side[0] + u.d + ':' + u.t + ':' + Math.round(u.hp * 100)).join(',') + '|' + st.dcs.map((d) => d.owner + ':' + Math.round(d.fw * 10)).join(',') + '|' + Math.round(st.sides.red.credits * 10) + ',' + Math.round(st.sides.blue.credits * 10);
+  let s = st.turn + '|' + st.owner.join('') + '|' + st.units.map((u) => u.id + u.side[0] + u.d + ':' + u.t + ':' + Math.round(u.hp * 100)).join(',') + '|' + st.dcs.map((d) => d.owner + ':' + Math.round(d.fw * 10)).join(',') + '|' + Math.round(st.sides.red.credits * 10) + ',' + Math.round(st.sides.blue.credits * 10);
+  if (st.fortify && st.forts && st.forts.length) s += '|F' + st.forts.map((f) => f.id + f.side[0] + f.k + ':' + f.t + ':' + Math.round(f.hp * 100) + ':' + (f.left | 0)).join(',');
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
   return h.toString(16).padStart(8, '0');
 }

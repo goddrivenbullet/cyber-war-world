@@ -136,6 +136,38 @@
     ctx.restore();
   }
 
+  // ---- fortifications (FORTIFY matches): one icon per structure kind, drawn in the team colour on a dark plate ----
+  // frame.forts rows: [id, sideId, kind, tile, hp, buildTurnsLeft, revealed]. opts.trapView ('hidden' | 'red' | 'blue'):
+  // unrevealed traps (minefields) are only drawn for the side that owns them; spectators see them once triggered.
+  const HIDDEN_KINDS = { mines: 1 };
+  function trapVisible(row, trapView) { return !HIDDEN_KINDS[row[2]] || row[6] || trapView === (row[1] === 1 ? 'red' : 'blue'); }
+  function fortGlyph(ctx, kind, x, y, size, color, building) {
+    const s = size / 24; ctx.save(); ctx.translate(x - 12 * s, y - 12 * s); ctx.scale(s, s);
+    ctx.globalAlpha = building ? 0.55 : 1; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.rect(1.5, 1.5, 21, 21); ctx.fillStyle = 'rgba(7,16,24,0.78)'; ctx.fill();
+    if (building) { ctx.setLineDash([3, 2.5]); }
+    ctx.lineWidth = 1.6; ctx.strokeStyle = color; ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineWidth = 2.2;
+    if (kind === 'wall') { for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) ctx.rect(4 + c * 5.6 + (r % 2 ? 2.8 : 0) - (r % 2 && c === 2 ? 2.8 : 0), 5 + r * 5, 4.6, 4); ctx.fill(); }
+    else if (kind === 'tanktrap') { ctx.moveTo(5, 19); ctx.lineTo(19, 5); ctx.moveTo(5, 5); ctx.lineTo(19, 19); ctx.moveTo(12, 4); ctx.lineTo(12, 20); ctx.stroke(); }
+    else if (kind === 'mines') { for (const [cx, cy] of [[7, 8], [16, 7], [11, 15], [18, 17], [6, 18]]) { ctx.moveTo(cx + 2.3, cy); ctx.arc(cx, cy, 2.3, 0, Math.PI * 2); } ctx.fill(); }
+    else if (kind === 'gunnest') { ctx.arc(10, 14, 5.5, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(13, 10.5); ctx.lineTo(21, 5.5); ctx.stroke(); }
+    else if (kind === 'sam') { ctx.moveTo(4, 20); ctx.lineTo(20, 20); ctx.stroke(); ctx.beginPath(); ctx.moveTo(8, 18); ctx.lineTo(17, 5); ctx.lineTo(18.5, 9); ctx.lineTo(10, 19); ctx.closePath(); ctx.fill(); }
+    else if (kind === 'bunker') { ctx.moveTo(3.5, 19); ctx.lineTo(3.5, 12); ctx.quadraticCurveTo(12, 3, 20.5, 12); ctx.lineTo(20.5, 19); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.fillStyle = '#071018'; ctx.rect(8, 12.5, 8, 2.2); ctx.fill(); }
+    else if (kind === 'radar') { ctx.arc(12, 13, 7.5, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke(); ctx.beginPath(); ctx.moveTo(12, 13); ctx.lineTo(12, 20); ctx.moveTo(8, 20); ctx.lineTo(16, 20); ctx.moveTo(12, 13); ctx.lineTo(17, 8); ctx.stroke(); }
+    else { ctx.rect(7, 7, 10, 10); ctx.fill(); }
+    ctx.restore();
+  }
+  function drawForts(ctx, map, L, f, vis, pad, opts) {
+    if (!f.forts || !f.forts.length) return;
+    for (const row of f.forts) {
+      if (!trapVisible(row, opts.trapView)) continue;
+      const [x, y] = tileXY(map, L, row[3]); if (!inVis(vis, x, y, pad)) continue;
+      fortGlyph(ctx, row[2], x, y, L.R * 1.55, TEAM[row[1]], row[5] > 0);
+      if (HIDDEN_KINDS[row[2]] && !row[6] && L.R > 4) { ctx.save(); ctx.font = (L.R * 0.8) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#E2B15A'; ctx.fillText('◌', x + L.R * 0.7, y - L.R * 0.6); ctx.restore(); } // hidden-trap marker (owner's view only)
+    }
+  }
+
   // ---- cached static layers (terrain, territory) with pan/zoom support ----
   // A layer is rendered once into an offscreen canvas for a given view (zoom + pan). While the user is
   // gesturing the stale bitmap is just re-transformed (cheap); once the view settles it is re-rendered
@@ -283,6 +315,7 @@
         ctx.fillStyle = C.text; ctx.fillText(d.name, lx, ly);
       }
     });
+    drawForts(ctx, map, L, f, vis, pad, opts); // structures sit under the units on their tile
     // units: group by tile+side so a stack shows one glyph with a count badge (light rendering)
     const stacks = new Map();
     for (const [id, side, type, t, hp] of f.units) { const k = side + ':' + t; const e = stacks.get(k) || { side, t, types: [], n: 0 }; e.types.push(type); e.n++; stacks.set(k, e); }
@@ -316,6 +349,12 @@
         if (anim < 0.9) { ctx.fillStyle = C.shot; ctx.beginPath(); ctx.arc(head[0], head[1], L.R * 0.35, 0, Math.PI * 2); ctx.fill(); }
         else boom(ctx, b[0], b[1], L.R * 1.6, C.shot);
       } else if (e.k === 'battle') { const b = P(e.t); if (anim > 0.3) boom(ctx, b[0], b[1], L.R * 1.1 * (0.6 + anim), C.danger); }
+      else if (e.k === 'intercept' || e.k === 'fortfire') { // SAM / gunner-nest tracer from the structure
+        const a = P(e.from), b = P(e.t), col = e.side === 'red' ? C.red : C.blue;
+        arc(ctx, a[0], a[1], b[0], b[1], e.k === 'intercept' ? Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.4 : 0, col, Math.max(1, L.R * 0.16), anim * 1.2, L.R * 0.8);
+        if (anim > 0.85 && (e.k === 'fortfire' || e.ok)) boom(ctx, b[0], b[1], L.R * 0.9, col);
+      } else if (e.k === 'breach' || e.k === 'fortdown') { const b = P(e.t); if (anim > 0.3) boom(ctx, b[0], b[1], L.R * (e.k === 'fortdown' ? 1.5 : 1) * (0.6 + anim), C.gold); }
+      else if (e.k === 'trap') { const b = P(e.t); if (anim > 0.2) boom(ctx, b[0], b[1], L.R * 1.3 * (0.6 + anim), C.danger); }
       else if (e.k === 'capture' || e.k === 'flip') { const b = P(map.dcs[e.dc].t); ring(ctx, b[0], b[1], L.R * (1.5 + 4 * anim), C.gold); }
     }
     ctx.restore();
@@ -327,5 +366,5 @@
     for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, rr = k % 2 ? r * 0.45 : r; ctx[k ? 'lineTo' : 'moveTo'](x + rr * Math.cos(a), y + rr * Math.sin(a)); }
     ctx.closePath(); ctx.fill(); ctx.restore();
   }
-  G.CWRender = { C, draw, regionPalette, REGION_HUES, layout, tileXY, hexPath, pick, glyph, arc, ring, boom, TEAM };
+  G.CWRender = { C, draw, fortGlyph, trapVisible, HIDDEN_KINDS, regionPalette, REGION_HUES, layout, tileXY, hexPath, pick, glyph, arc, ring, boom, TEAM };
 })(typeof window !== 'undefined' ? window : globalThis);

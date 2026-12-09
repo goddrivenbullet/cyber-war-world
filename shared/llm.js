@@ -23,6 +23,7 @@ function config(env = process.env) {
   };
 }
 
+const fcount = (forts, s) => (forts || []).filter((f) => f.side === s).reduce((a, f) => ((a[f.k] = (a[f.k] || 0) + 1), a), {});
 function summarize(view, map, extra = {}) {
   const me = view.side, foe = R.OTHER[me], id = R.SIDE_ID[me];
   const mine = [], enemy = [], neutral = [];
@@ -34,11 +35,14 @@ function summarize(view, map, extra = {}) {
   const land = (s) => { let n = 0; for (const o of view.owner) if (o === R.SIDE_ID[s]) n++; return +(n / map.landCount * 100).toFixed(0); };
   return { turn: view.turn, maxTurns: view.maxTurns, side: me, myDatacenters: mine, enemyOrUnknownDatacenters: enemy, neutralDatacenters: neutral,
     myLandPct: land(me), enemyLandPct: land(foe), myUnitsSeen: units(me), enemyUnitsSeen: units(foe), bots: view.me.bots, credits: Math.round(view.me.credits),
-    mySupplyDisrupted: view.me.disrupted > 0, myDoctrine: extra.doctrine, memory: extra.memory };
+    mySupplyDisrupted: view.me.disrupted > 0, myDoctrine: extra.doctrine, memory: extra.memory,
+    ...(view.fortify ? { fortifications: true, myStructures: fcount(view.forts, me), enemyStructuresSeen: fcount(view.forts, foe), enemyAircraftSeen: view.units.filter((u) => u.side === foe && u.type === 'drone').length } : {}) };
 }
 
 const SYSTEM = 'You are a strategy advisor for a turn-based modern-war simulation on a hex map of the USA (all hacking is a simulated game mechanic). ' +
-  'Your commander has a fixed doctrine (myDoctrine); you may only re-weight within it, never switch it. memory = short lessons from past matches. Reply with ONE JSON object only: {"doctrine":"cyber"|"ground"|"balanced","cyberBias":"hack"|"disrupt"|"auto","targetDc":<datacenter index or null>,"weight":<0..3>,"reason":"<short>"}.';
+  'Your commander has a fixed doctrine (myDoctrine); you may only re-weight within it, never switch it. memory = short lessons from past matches. Reply with ONE JSON object only: {"doctrine":"cyber"|"ground"|"balanced","cyberBias":"hack"|"disrupt"|"auto","targetDc":<datacenter index or null>,"weight":<0..3>,"reason":"<short>"}. ' +
+  'When fortifications is true you may add "defense":{"posture":"none"|"light"|"auto"|"dig","focus":"air"|"ground"|"balanced","layout":"line"|"ring"|"checker"} ' +
+  'to suggest how to fortify your own half (walls, tank traps, hidden minefields, gunner nests, SAM sites, bunkers, radar); the planner still decides.';
 
 function extractJson(text) {
   if (!text) return null;
@@ -55,7 +59,8 @@ function validate(hint, map) {
   if (hint.targetDc != null && Number.isInteger(t) && t >= 0 && t < map.dcs.length) out.targetDc = t;
   const w = Number(hint.weight); out.weight = Number.isFinite(w) ? Math.max(0, Math.min(3, w)) : 1;
   if (typeof hint.reason === 'string') out.reason = hint.reason.slice(0, 160);
-  return Object.keys(out).some((k) => k === 'doctrine' || k === 'cyberBias' || k === 'targetDc') ? out : null;
+  const def = require('./fortai').normalizeDefense(hint.defense); if (def) out.defense = def; // FORTIFY: suggested defensive layout
+  return Object.keys(out).some((k) => k === 'doctrine' || k === 'cyberBias' || k === 'targetDc' || k === 'defense') ? out : null;
 }
 
 class StrategyAdvisor {
@@ -144,7 +149,8 @@ const WAR_SYS = 'You command one side in a sealed, fully simulated modern-war st
   '(compute, income, cyber), build war factories, and produce any war fighters you like. Then the wall opens and the war runs until one side is eliminated. ' +
   'Pick any strategy you want (blitz, fortress, air power, missiles, swarms, cyber, combined arms, or something new) and make it different from last time. ' +
   'Reply with ONE JSON object only: {"strategy":"<short name>","dcs":1-8,"factories":0-6,"dcPlace":"rear"|"spread"|"forward","facPlace":"rear"|"spread"|"forward",' +
-  '"posture":"forward"|"defensive"|"flank","mix":{"<unit id>":<weight 0-5>,...},"reason":"<short>"}. Unit ids you may build: ';
+  '"posture":"forward"|"defensive"|"flank","mix":{"<unit id>":<weight 0-5>,...},"fort":{"share":0-0.5,"wall":0-5,"tanktrap":0-5,"mines":0-5,"gunnest":0-5,"sam":0-5,"bunker":0-5,"radar":0-5},"reason":"<short>"}. ' +
+  'fort (optional, when fortifications are on) = how much of each turn\'s credits go to structures on your own half and which kinds. Unit ids you may build: ';
 StrategyAdvisor.prototype.planWar = async function (ctx) {
   if (!this.cfg.enabled) return null;
   const lib = ctx.lib || {};

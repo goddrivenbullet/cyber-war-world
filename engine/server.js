@@ -136,7 +136,7 @@ function newMatch() {
 // Resolve a non-AI side's orders (human: waits up to HUMAN_TIMEOUT_MS then falls back to AI or hold; replay: recorded orders).
 async function collectFromSource(side, aiFallback) { return SRC.get(side, M.st, M.map, M.id, aiFallback, sleep); }
 
-const meta = () => ({ wall: !!M.st.wall, matchId: M.id, seed: M.seed, kind: M.map.kind, size: M.map.W, red: M.names ? M.names.red : M.registered.red?.doctrine || '?', blue: M.names ? M.names.blue : M.registered.blue?.doctrine || '?', names: M.names || undefined, show: showState(), winner: M.st.winner, reason: M.st.reason, turns: M.st.turn });
+const meta = () => ({ wall: !!M.st.wall, fortify: !!M.st.fortify, matchId: M.id, seed: M.seed, kind: M.map.kind, size: M.map.W, red: M.names ? M.names.red : M.registered.red?.doctrine || '?', blue: M.names ? M.names.blue : M.registered.blue?.doctrine || '?', names: M.names || undefined, show: showState(), winner: M.st.winner, reason: M.st.reason, turns: M.st.turn });
 // Live "compute" readout: per side, what the machine behind it is doing (remote commander reports its own numbers with its orders).
 const num = (v, lo, hi) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : null);
 function cleanTele(t) { t = t && typeof t === 'object' ? t : {}; return { cpu: num(t.cpu, 0, 100), gpu: num(t.gpu, 0, 100), ram: num(t.ram, 0, 100), cores: num(t.cores, 1, 512), depth: num(t.depth, 0, 99), width: num(t.width, 0, 99), macros: num(t.macros, 0, 9999), ms: num(t.ms, 0, 600000), workers: num(t.workers, 0, 512), replies: num(t.replies, 0, 99), llm: typeof t.llm === 'string' ? t.llm.slice(0, 40) : null, model: typeof t.model === 'string' ? t.model.slice(0, 30) : null }; }
