@@ -76,7 +76,7 @@ class StrategyAdvisor {
       let url, body;
       if (this.cfg.backend === 'ollama') {
         url = this.cfg.base + '/api/chat';
-        body = { model: this.cfg.model, stream: false, format: 'json', options: { temperature: this.cfg.temperature }, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }] };
+        body = { model: this.cfg.model, stream: false, format: 'json', ...(process.env.LLM_THINK === '0' ? { think: false } : {}), options: { temperature: this.cfg.temperature }, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }] };
       } else {
         url = this.cfg.base + '/chat/completions';
         body = { model: this.cfg.model, temperature: this.cfg.temperature, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }] };
@@ -154,7 +154,7 @@ StrategyAdvisor.prototype.planWar = async function (ctx) {
   const messages = [{ role: 'system', content: WAR_SYS + roster + '.' }, { role: 'user', content: JSON.stringify({ side: ctx.side, idea: ctx.suggestion || null, lastPlan: ctx.lastPlan || null, lessons: ctx.memory || null, note: 'idea is only a starting point; any strategy is allowed' }) }];
   try {
     const res = await fetch(this.cfg.base + (ollama ? '/api/chat' : '/chat/completions'), { method: 'POST', headers: { 'content-type': 'application/json', ...(process.env.LLM_API_KEY ? { authorization: 'Bearer ' + process.env.LLM_API_KEY } : {}) }, signal: ctl.signal,
-      body: JSON.stringify(ollama ? { model: this.cfg.model, stream: false, format: 'json', options: { temperature: 0.9 }, messages } : { model: this.cfg.model, temperature: 0.9, response_format: { type: 'json_object' }, messages }) });
+      body: JSON.stringify(ollama ? { model: this.cfg.model, stream: false, format: 'json', ...(process.env.LLM_THINK === '0' ? { think: false } : {}), options: { temperature: 0.9 }, messages } : { model: this.cfg.model, temperature: 0.9, response_format: { type: 'json_object' }, messages }) });
     if (!res.ok) return null; const j = await res.json();
     const raw = extractJson(ollama ? j.message?.content : j.choices?.[0]?.message?.content); if (!raw) return null;
     const plan = require('./ai').normalizeStrategy({ ...raw, origin: 'llm' }, lib);

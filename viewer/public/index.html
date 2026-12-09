@@ -12,11 +12,11 @@
 <body>
 <header>
   <img src="skull.svg?v=8" alt="Bearded Skulls" class="logo" width="35" height="44">
-  <div class="title"><b>BEARDED SKULLS CONQUEST</b><span>CYBER WAR · AI vs AI</span></div>
+  <div class="title"><b>BEARDED SKULLS CONQUEST</b><span id="subtitle">CYBER WAR · AI vs AI</span></div>
   <div class="series" id="series" title="All-time series: every finished match on record">
-    <div class="series-col red"><span class="series-name">RED <small>cyber</small></span><b id="seriesRed">&ndash;</b><span class="series-sub">wins</span></div>
+    <div class="series-col red"><span class="series-name" id="seriesRedName">RED <small>cyber</small></span><b id="seriesRed">&ndash;</b><span class="series-sub">wins</span></div>
     <div class="series-col mid"><span class="series-name">ALL-TIME</span><b id="seriesMatches">&ndash;</b><span class="series-sub" id="seriesSub">matches</span></div>
-    <div class="series-col blue"><span class="series-name">BLUE <small>balanced</small></span><b id="seriesBlue">&ndash;</b><span class="series-sub">wins</span></div>
+    <div class="series-col blue"><span class="series-name" id="seriesBlueName">BLUE <small>balanced</small></span><b id="seriesBlue">&ndash;</b><span class="series-sub">wins</span></div>
   </div>
   <div class="src">
     <select id="matchSel" title="Recorded matches"></select>
@@ -39,6 +39,8 @@
       <div class="team blue"><div class="name">BLUE <small id="blueDoc"></small></div><div class="big" id="blueDc">0</div><div class="lbl">datacenters</div><div class="row" id="blueRow"></div></div>
     </div>
     <div class="terrbar"><div id="terrRed"></div><div id="terrBlue"></div></div>
+    <div id="show" class="showbox hidden" title="King of the hill: Windows vs macOS, the winner plays Desktop, then it loops"></div>
+    <div id="compute" class="compute hidden" title="What each machine is doing right now: CPU, GPU, search depth reached inside the per-turn time budget"></div>
     <h3>Action log <small class="dim">hover or tap an entry to highlight it</small></h3>
     <div class="filters"><div id="fSide" class="chips"></div><div id="fTypes" class="chips"></div></div>
     <div class="logwrap"><ul id="log"></ul><button id="jump" class="jump hidden">▼ Latest</button></div>
