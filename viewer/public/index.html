@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bearded Skulls Conquest · Cyber War</title>
 <link rel="icon" href="logo.jpg">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header>
@@ -22,7 +22,14 @@
   </div>
 </header>
 <main>
-  <section class="board"><canvas id="cv"></canvas><div id="banner" class="banner hidden"></div></section>
+  <section class="board" id="board">
+    <canvas id="cv"></canvas>
+    <div id="banner" class="banner hidden"><span id="bannerT"></span><small id="bannerS"></small></div>
+    <div class="zoomctl"><button id="zin" title="Zoom in (+)">+</button><button id="zout" title="Zoom out (-)">−</button><button id="zreset" title="Reset view (0)">⟲</button></div>
+    <button id="live" class="live hidden"></button>
+    <div class="hint">Scroll or pinch to zoom · drag to pan · hover or tap anything for details</div>
+    <div id="tip" class="tip hidden" role="status"></div>
+  </section>
   <aside>
     <div class="score">
       <div class="team red"><div class="name">RED <small id="redDoc"></small></div><div class="big" id="redDc">0</div><div class="lbl">datacenters</div><div class="row" id="redRow"></div></div>
@@ -30,8 +37,9 @@
       <div class="team blue"><div class="name">BLUE <small id="blueDoc"></small></div><div class="big" id="blueDc">0</div><div class="lbl">datacenters</div><div class="row" id="blueRow"></div></div>
     </div>
     <div class="terrbar"><div id="terrRed"></div><div id="terrBlue"></div></div>
-    <h3>Battle log</h3>
-    <ul id="log"></ul>
+    <h3>Action log <small class="dim">hover or tap an entry to highlight it</small></h3>
+    <div class="filters"><div id="fSide" class="chips"></div><div id="fTypes" class="chips"></div></div>
+    <div class="logwrap"><ul id="log"></ul><button id="jump" class="jump hidden">▼ Latest</button></div>
     <div class="legend">
       <span><i class="g dc"></i>Datacenter (bar = firewall HP, pips = IDS)</span>
       <span><i class="g arc"></i>Cyber attack (glowing arc)</span>
@@ -41,15 +49,17 @@
   </aside>
 </main>
 <footer>
-  <button id="first" title="Start">⏮</button><button id="prev" title="Step back">◀</button>
-  <button id="play" title="Play/Pause">▶</button><button id="next" title="Step">▶︎|</button><button id="last" title="End / live">⏭</button>
+  <button id="first" title="Start (Home)">⏮</button><button id="prev" title="Step back (←)">◀︎|</button>
+  <button id="play" title="Play / pause (space)">▶</button><button id="next" title="Step forward (→)">|▶︎</button><button id="last" title="End / jump to live (End)">⏭</button>
   <input type="range" id="scrub" min="0" max="0" value="0">
-  <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+  <select id="speed" title="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
   <span id="pos" class="dim"></span>
 </footer>
-<script src="config.js?v=4"></script>
-<script src="render.js?v=4"></script>
-<script src="range.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="units.js?v=5"></script>
+<script src="render.js?v=5"></script>
+<script src="range.js?v=5"></script>
+<script src="interact.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

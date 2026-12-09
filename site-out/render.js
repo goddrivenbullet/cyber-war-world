@@ -49,6 +49,7 @@
     else if (type === 'dc') carpet(ctx, 2, 2, 20, depth);
     else if (type === 'ship') { ctx.moveTo(2, 13); ctx.lineTo(22, 13); ctx.lineTo(18, 19); ctx.lineTo(6, 19); ctx.closePath(); ctx.rect(10, 8, 5, 5); }
     else if (type === 'sat') { ctx.rect(9, 9, 6, 6); ctx.rect(1, 10, 7, 4); ctx.rect(16, 10, 7, 4); }
+    else if (type === 'factory') { ctx.moveTo(2, 21); ctx.lineTo(2, 10); ctx.lineTo(8, 14); ctx.lineTo(8, 10); ctx.lineTo(14, 14); ctx.lineTo(14, 4); ctx.lineTo(19, 4); ctx.lineTo(19, 21); ctx.closePath(); }
     else if (type === 'fort') { ctx.moveTo(3, 21); ctx.lineTo(3, 9); ctx.lineTo(12, 3); ctx.lineTo(21, 9); ctx.lineTo(21, 21); ctx.closePath(); }
     else if (type === 'cyber') { ctx.arc(12, 12, 4, 0, Math.PI * 2); ctx.moveTo(22, 12); ctx.arc(12, 12, 10, 0, Math.PI * 2); }
     else sierp(ctx, 12, 3, 21, 20, 3, 20, depth);
@@ -57,15 +58,42 @@
     ctx.restore();
   }
 
-  const baseCache = new WeakMap();
-  function baseLayer(map, rect, opts) {
-    const key = rect.w + 'x' + rect.h + (opts.noWheel ? 'n' : '');
-    let entry = baseCache.get(map); if (entry && entry.key === key) return entry.canvas;
-    const cv = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(rect.w, rect.h) : Object.assign(document.createElement('canvas'), { width: rect.w, height: rect.h });
-    const ctx = cv.getContext('2d'); const L = layout(map, { x: 0, y: 0, w: rect.w, h: rect.h });
-    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, rect.w, rect.h);
+  // ---- cached static layers (terrain, territory) with pan/zoom support ----
+  // A layer is rendered once into an offscreen canvas for a given view (zoom + pan). While the user is
+  // gesturing the stale bitmap is just re-transformed (cheap); once the view settles it is re-rendered
+  // sharp, culled to the visible tiles, so big maps stay smooth at any zoom.
+  const IDENT = { z: 1, px: 0, py: 0 };
+  const layerCache = new WeakMap();
+  const sameView = (a, b) => a.z === b.z && a.px === b.px && a.py === b.py;
+  function makeCanvas(w, h) {
+    return (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  }
+  function getLayer(map, slot, key, cw, ch, view, settled, build) {
+    let slots = layerCache.get(map); if (!slots) { slots = {}; layerCache.set(map, slots); }
+    const want = key + '|' + cw + 'x' + ch; let e = slots[slot];
+    const stale = e && e.key === want && !sameView(e.view, view);
+    if (!e || e.key !== want || (stale && settled)) {
+      if (!e || e.cw !== cw || e.ch !== ch) e = { canvas: makeCanvas(cw, ch), cw, ch };
+      const c = e.canvas.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
+      c.setTransform(view.z, 0, 0, view.z, view.px, view.py);
+      build(c, { x0: -view.px / view.z, y0: -view.py / view.z, x1: (cw - view.px) / view.z, y1: (ch - view.py) / view.z });
+      e.key = want; e.view = { z: view.z, px: view.px, py: view.py }; slots[slot] = e;
+    }
+    return e;
+  }
+  function blit(ctx, e, view) {
+    const k = view.z / e.view.z; ctx.save();
+    ctx.translate(view.px - e.view.px * k, view.py - e.view.py * k); ctx.scale(k, k);
+    ctx.drawImage(e.canvas, 0, 0); ctx.restore();
+  }
+  const inVis = (v, x, y, pad) => x >= v.x0 - pad && x <= v.x1 + pad && y >= v.y0 - pad && y <= v.y1 + pad;
+
+  function buildBase(ctx, map, L, opts, vis) {
+    ctx.fillStyle = C.bg; ctx.fillRect(vis.x0, vis.y0, vis.x1 - vis.x0, vis.y1 - vis.y0);
+    const pad = L.unit;
     for (let t = 0; t < map.W * map.H; t++) {
-      const ter = map.terrain[t]; const [x, y] = tileXY(map, L, t);
+      const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue;
+      const ter = map.terrain[t];
       if (ter === '.') { hexPath(ctx, x, y, L.R * 0.96); ctx.fillStyle = (t * 7) % 5 ? '#0A1824' : '#0C1C2A'; ctx.fill(); continue; }
       hexPath(ctx, x, y, L.R + 0.4); ctx.fillStyle = LAND[ter][(t * 3 + ((t / map.W) | 0)) % 3]; ctx.fill();
       if (ter === 'm' && L.R > 4) { ctx.beginPath(); ctx.moveTo(x - L.R * 0.45, y + L.R * 0.3); ctx.lineTo(x, y - L.R * 0.4); ctx.lineTo(x + L.R * 0.45, y + L.R * 0.3); ctx.strokeStyle = 'rgba(231,238,246,0.25)'; ctx.lineWidth = 1; ctx.stroke(); }
@@ -75,7 +103,8 @@
     ctx.beginPath();
     for (let t = 0; t < map.W * map.H; t++) {
       if (map.region[t] < 0) continue;
-      const q = t % map.W, r = (t / map.W) | 0, dirs = r & 1 ? DIR_ODD : DIR_EVEN; const [x, y] = tileXY(map, L, t);
+      const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue;
+      const q = t % map.W, r = (t / map.W) | 0, dirs = r & 1 ? DIR_ODD : DIR_EVEN;
       dirs.forEach(([dq, dr], k) => {
         const nq = q + dq, nr = r + dr; if (nq < 0 || nq >= map.W || nr < 0 || nr >= map.H) return;
         const u = nr * map.W + nq; if (map.region[u] < 0 || map.region[u] === map.region[t]) return;
@@ -91,8 +120,46 @@
       for (const f of map.wheel.rings) { ctx.beginPath(); ctx.ellipse(cx, cy, rx * f, ry * f, 0, 0, Math.PI * 2); ctx.stroke(); }
       ctx.setLineDash([]);
     }
-    baseCache.set(map, { key, canvas: cv });
-    return cv;
+  }
+  // territory tint, warfront wall and front lines: static for a frame, so cached per owner-string
+  function buildOverlay(ctx, map, L, f, vis) {
+    const pad = L.unit;
+    for (let t = 0; t < f.owner.length; t++) {
+      const o = +f.owner[t]; if (!o || map.terrain[t] === '.') continue;
+      const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue;
+      hexPath(ctx, x, y, L.R * 0.98); ctx.fillStyle = o === 1 ? 'rgba(255,107,74,0.34)' : 'rgba(61,220,255,0.28)'; ctx.fill();
+    }
+    // warfront: the centre wall while it is closed (build phase)
+    if (f.wall && map.wall) {
+      for (let t = 0; t < map.W * map.H; t++) { const q = t % map.W; if (q < map.wall.q0 || q > map.wall.q1) continue; const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue; hexPath(ctx, x, y, L.R * 0.98); ctx.fillStyle = (((t / map.W) | 0) % 2) ? 'rgba(226,177,90,0.75)' : 'rgba(120,90,40,0.85)'; ctx.fill(); }
+    }
+    // front lines (edges between red and blue tiles)
+    ctx.save(); ctx.strokeStyle = C.gold; ctx.globalAlpha = 0.65; ctx.lineWidth = Math.max(1, L.R * 0.16); ctx.beginPath();
+    for (let t = 0; t < f.owner.length; t++) {
+      const o = +f.owner[t]; if (!o) continue;
+      const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue;
+      const q = t % map.W, r = (t / map.W) | 0, dirs = r & 1 ? DIR_ODD : DIR_EVEN;
+      dirs.forEach(([dq, dr], k) => {
+        if (k > 2) return; const nq = q + dq, nr = r + dr; if (nq < 0 || nq >= map.W || nr < 0 || nr >= map.H) return;
+        const u = nr * map.W + nq, ou = +f.owner[u]; if (!ou || ou === o) return;
+        const [a0, a1] = EDGE_ANG[k].map((a) => (a * Math.PI) / 180);
+        ctx.moveTo(x + L.R * Math.cos(a0), y + L.R * Math.sin(a0)); ctx.lineTo(x + L.R * Math.cos(a1), y + L.R * Math.sin(a1));
+      });
+    }
+    ctx.stroke(); ctx.restore();
+  }
+  // nearest tile to a point in layout (world) coordinates, or -1 when the point is off the map
+  function pick(map, L, wx, wy) {
+    const rr = Math.round(((wy - L.oy) / L.unit - 0.5) / 0.8660254); let best = -1, bd = Infinity;
+    for (let r = rr - 1; r <= rr + 1; r++) {
+      if (r < 0 || r >= map.H) continue;
+      const q0 = Math.round((wx - L.ox) / L.unit - 0.5 - 0.5 * (r & 1));
+      for (let q = q0 - 1; q <= q0 + 1; q++) {
+        if (q < 0 || q >= map.W) continue; const t = r * map.W + q, p = tileXY(map, L, t), d = (p[0] - wx) * (p[0] - wx) + (p[1] - wy) * (p[1] - wy);
+        if (d < bd) { bd = d; best = t; }
+      }
+    }
+    return bd <= (L.unit * 0.58) * (L.unit * 0.58) ? best : -1;
   }
 
   function arc(ctx, x0, y0, x1, y1, lift, color, width, prog, glow) {
@@ -106,31 +173,21 @@
   }
 
   // Draw one frame. anim in [0,1] animates the frame's events.
+  // opts.view = {z, px, py} zooms/pans the map (canvas pixels); opts.cw/ch = canvas size; opts.settled = false while gesturing.
   function draw(ctx, rep, fi, rect, anim = 1, opts = {}) {
     const map = rep.map, f = rep.frames[fi]; const L = layout(map, rect);
-    ctx.drawImage(baseLayer(map, rect, opts), rect.x, rect.y);
-    // territory tint
-    for (let t = 0; t < f.owner.length; t++) {
-      const o = +f.owner[t]; if (!o || map.terrain[t] === '.') continue;
-      const [x, y] = tileXY(map, L, t); hexPath(ctx, x, y, L.R * 0.98);
-      ctx.fillStyle = o === 1 ? 'rgba(255,107,74,0.34)' : 'rgba(61,220,255,0.28)'; ctx.fill();
-    }
-    // front lines (edges between red and blue tiles)
-    ctx.save(); ctx.strokeStyle = C.gold; ctx.globalAlpha = 0.65; ctx.lineWidth = Math.max(1, L.R * 0.16); ctx.beginPath();
-    for (let t = 0; t < f.owner.length; t++) {
-      const o = +f.owner[t]; if (!o) continue;
-      const q = t % map.W, r = (t / map.W) | 0, dirs = r & 1 ? DIR_ODD : DIR_EVEN; const [x, y] = tileXY(map, L, t);
-      dirs.forEach(([dq, dr], k) => {
-        if (k > 2) return; const nq = q + dq, nr = r + dr; if (nq < 0 || nq >= map.W || nr < 0 || nr >= map.H) return;
-        const u = nr * map.W + nq, ou = +f.owner[u]; if (!ou || ou === o) return;
-        const [a0, a1] = EDGE_ANG[k].map((a) => (a * Math.PI) / 180);
-        ctx.moveTo(x + L.R * Math.cos(a0), y + L.R * Math.sin(a0)); ctx.lineTo(x + L.R * Math.cos(a1), y + L.R * Math.sin(a1));
-      });
-    }
-    ctx.stroke(); ctx.restore();
+    const view = opts.view || IDENT, cw = opts.cw || rect.x + rect.w, ch = opts.ch || rect.y + rect.h, settled = opts.settled !== false;
+    const vis = { x0: -view.px / view.z, y0: -view.py / view.z, x1: (cw - view.px) / view.z, y1: (ch - view.py) / view.z };
+    const base = getLayer(map, 'base', rect.x + ',' + rect.y + ',' + rect.w + ',' + rect.h + (opts.noWheel ? 'n' : ''), cw, ch, view, settled, (c, v) => buildBase(c, map, L, opts, v));
+    blit(ctx, base, view);
+    const ov = getLayer(map, 'ov', f.owner + (f.wall && map.wall ? 'w' : '') + '|' + rect.w + ',' + rect.h, cw, ch, view, settled, (c, v) => buildOverlay(c, map, L, f, v));
+    blit(ctx, ov, view);
+    ctx.save(); ctx.translate(view.px, view.py); ctx.scale(view.z, view.z);
+    const pad = L.unit * 2;
     const depth = L.R > 9 ? 3 : L.R > 5 ? 2 : 1;
     // datacenters
     map.dcs.forEach((d, i) => {
+      if (!f.dcs[i]) return; // datacenter built later in the match (warfront build phase)
       const [o, fw, fwMax, ids, black] = f.dcs[i]; const [x, y] = tileXY(map, L, d.t); const s = L.R * 2.1;
       ctx.save(); ctx.shadowColor = o ? TEAM[o] : C.gold; ctx.shadowBlur = L.R * 1.2;
       ctx.beginPath(); ctx.arc(x, y, s * 0.72, 0, Math.PI * 2); ctx.fillStyle = 'rgba(7,16,24,0.85)'; ctx.fill();
@@ -141,7 +198,7 @@
       ctx.fillStyle = frac > 0.5 ? C.good : frac > 0.25 ? C.gold : C.danger; ctx.fillRect(x - bw / 2, y + s * 0.8, bw * frac, Math.max(2, L.R * 0.3));
       for (let k = 0; k < ids; k++) { ctx.fillStyle = C.text; ctx.fillRect(x - bw / 2 + k * L.R * 0.5, y - s * 0.95, L.R * 0.35, L.R * 0.35); }
       if (opts.labels) {
-        ctx.font = `600 ${Math.max(9, L.R * 1.05)}px system-ui, sans-serif`; ctx.textAlign = 'center';
+        const lz = Math.pow(view.z, 0.6); ctx.font = `600 ${Math.max(9 / view.z, (L.R * 1.05) / lz)}px system-ui, sans-serif`; ctx.textAlign = 'center';
         const ly = y + s * 0.8 + L.R * 1.4, lw = ctx.measureText(d.name).width;
         const lx = Math.max(rect.x + lw / 2 + 3, Math.min(rect.x + rect.w - lw / 2 - 3, x));
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(7,16,24,0.9)'; ctx.lineJoin = 'round'; ctx.strokeText(d.name, lx, ly);
@@ -152,8 +209,8 @@
     const stacks = new Map();
     for (const [id, side, type, t, hp] of f.units) { const k = side + ':' + t; const e = stacks.get(k) || { side, t, types: [], n: 0 }; e.types.push(type); e.n++; stacks.set(k, e); }
     for (const e of stacks.values()) {
-      const [x, y] = tileXY(map, L, e.t); const col = TEAM[e.side];
-      const type = ['armor', 'inf', 'fort', 'ship', 'drone', 'sat', 'cyber'].find((x) => e.types.includes(x)) || e.types[0];
+      const [x, y] = tileXY(map, L, e.t); const col = TEAM[e.side]; if (!inVis(vis, x, y, pad)) continue;
+      const type = ['armor', 'inf', 'factory', 'fort', 'ship', 'drone', 'sat', 'cyber'].find((x) => e.types.includes(x)) || e.types[0];
       const off = type === 'drone' ? -L.R * 0.6 : 0;
       glyph(ctx, type, x + off, y + off, L.R * (type === 'drone' ? 1.5 : 1.85), col, depth);
       if (e.n > 1 && L.R > 4) {
@@ -183,6 +240,7 @@
       } else if (e.k === 'battle') { const b = P(e.t); if (anim > 0.3) boom(ctx, b[0], b[1], L.R * 1.1 * (0.6 + anim), C.danger); }
       else if (e.k === 'capture' || e.k === 'flip') { const b = P(map.dcs[e.dc].t); ring(ctx, b[0], b[1], L.R * (1.5 + 4 * anim), C.gold); }
     }
+    ctx.restore();
     return L;
   }
   function ring(ctx, x, y, r, col) { ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 14; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
@@ -191,5 +249,5 @@
     for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, rr = k % 2 ? r * 0.45 : r; ctx[k ? 'lineTo' : 'moveTo'](x + rr * Math.cos(a), y + rr * Math.sin(a)); }
     ctx.closePath(); ctx.fill(); ctx.restore();
   }
-  G.CWRender = { C, draw, layout, tileXY, glyph, arc, ring, boom, TEAM };
+  G.CWRender = { C, draw, layout, tileXY, hexPath, pick, glyph, arc, ring, boom, TEAM };
 })(typeof window !== 'undefined' ? window : globalThis);
