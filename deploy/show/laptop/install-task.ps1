@@ -4,10 +4,12 @@
 #   Desktop:  .\install-task.ps1 -Fighter Desktop -Base C:\BotForge\show -Node "C:\Program Files\nodejs\node.exe" -Workers 14 -OllamaTask ''
 param(
   [string]$Fighter = 'Windows', [string]$Base = 'C:\BotForge\show', [string]$Node = 'C:\BotForge\tools\node\node.exe',
-  [string]$Model = 'qwen2.5:7b-instruct', [int]$Workers = 12, [int]$MaxWidth = 8, [int]$Replies = 1, [string]$Engine = 'http://100.113.171.80:8080', [string]$OllamaTask = 'CyberBot Ollama'
+  [string]$Model = 'qwen2.5:7b-instruct', [int]$Workers = 12, [int]$MaxWidth = 8, [int]$Replies = 1, [string]$Engine = 'http://100.113.171.80:8080', [string]$OllamaTask = 'CyberBot Ollama',
+  [string]$Brain = '', [string]$Genome = ''   # -Brain overmind -Genome <champion.json>: same trained AI as the Mac engine's fighter
 )
 $name = "CyberShow Commander ($Fighter)"
 $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""$Base\run-commander.ps1"" -Fighter $Fighter -Base ""$Base"" -Node ""$Node"" -Model $Model -Workers $Workers -MaxWidth $MaxWidth -Replies $Replies -Engine $Engine -OllamaTask ""$OllamaTask"""
+if ($Brain) { $arg += " -Brain $Brain -Genome ""$Genome""" }
 # --- Stop whatever is already running for THIS fighter (never touches other fighters or unrelated node processes) ---
 # 1) stop the scheduled task, 2) kill leftover wrapper processes (powershell running run-commander.ps1 -Fighter <name>) and commander processes
 #    (node ai/agent.js --fighter=<name>, or node children of a matched wrapper for older commanders), matched by command line,
