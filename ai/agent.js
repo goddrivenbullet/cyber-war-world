@@ -12,6 +12,10 @@ const { prepareMap } = require('../shared/gen');
 const { config, StrategyAdvisor } = require('../shared/llm');
 const HW = require('../shared/hwstat');
 const { SimPool } = require('../shared/simpool');
+// BRAIN=overmind: play with the SAME evolved Overmind commander the engine runs for its local fighter (genome from OVERMIND_GENOME / observer/champion.json), no LLM, so the fighters differ only in
+// compute (search workers / width) and not in who trained the AI. Default (unset) = the arena doctrine + LLM war plan commander, exactly as before.
+const OMX = process.env.BRAIN === 'overmind' ? require('../shared/overmind') : null, OM_CFG = OMX ? OMX.loadChampion(process.env.OVERMIND_GENOME) : null;
+let omc = null;
 // SEARCH_WORKERS>0: parallel iterative-deepening look-ahead on that many worker threads, inside the per-turn budget the engine reports
 // (deadline = budget - time already used - SEARCH_SAFETY_MS). Without an engine budget it uses SEARCH_BUDGET_MS. Depth/width grow until time runs out.
 const WORKERS = +(process.env.SEARCH_WORKERS || 0), SAFETY = +(process.env.SEARCH_SAFETY_MS || 200), FIXED_BUDGET = +(process.env.SEARCH_BUDGET_MS || 1400);
@@ -56,7 +60,8 @@ else console.log(`[${SIDE}] LLM advisor off: deterministic heuristics`);
         try { memory = await get(`/api/memory?side=${SIDE}`); console.log(`[${SIDE}] memory: ${memory.summary}`); } catch (e) { memory = null; }
         const mid = matchId, lib = s.view && s.view.lib && s.view.lib[SIDE];
         let plan = null, late = null;
-        if (map.kind === 'warfront' && lib) { // ask the local model to design our side BEFORE the build clock starts
+        if (OMX) omc = new OMX.OvermindCommander({ ...OM_CFG, unbound: false });
+        if (map.kind === 'warfront' && lib && !OMX) { // ask the local model to design our side BEFORE the build clock starts
           const p = prefetch || askPlan(lib); prefetch = null;
           if (PLAN_FIRST) {
             const t0 = Date.now(); plan = await Promise.race([p, sleep(PLAN_WAIT).then(() => undefined)]);
@@ -81,11 +86,14 @@ else console.log(`[${SIDE}] LLM advisor off: deterministic heuristics`);
         const t0 = Date.now();
         const tRecv = Date.now();
         if (s.view && s.view.dcs.length !== map.dcs.length) { map = prepareMap((await get('/api/map')).map); if (pool) pool.setMap(map, matchId + ':' + map.dcs.length); } // datacenters were built: refresh the map
-        advisor.maybeAsk(s.view, map, { doctrine: DOCTRINE, memory: memory && memory.summary }); // async, never blocks the turn
-        advisor.maybeDesign(s.view, { doctrine: DOCTRINE });                                       // async engineering proposal
+        if (!OMX) advisor.maybeAsk(s.view, map, { doctrine: DOCTRINE, memory: memory && memory.summary }); // async, never blocks the turn
+        if (!OMX) advisor.maybeDesign(s.view, { doctrine: DOCTRINE });                                       // async engineering proposal
         const dcfg = { doctrine: DOCTRINE, depth: DEPTH, width: WIDTH, hint: advisor.hint, memory, designHint: advisor.design || null, strategy };
         let d;
-        if (pool) { // all cores: parallel look-ahead until the deadline (engine budget minus what this turn already used and a safety margin)
+        if (omc) { // BRAIN=overmind: same decision call as the engine's in-process Overmind (deadline = budget - safety, reserve 100 ms)
+          const left = s.budgetMs > 0 ? s.budgetMs - (s.elapsedMs || 0) : FIXED_BUDGET;
+          d = pool ? await omc.decideAsync(s.view, map, { pool, deadline: tRecv + left - SAFETY, maxDepth: MAXD, maxWidth: MAXW, replies: REPLIES, reserveMs: 100 }, null) : omc.decide(s.view, map, null);
+        } else if (pool) { // all cores: parallel look-ahead until the deadline (engine budget minus what this turn already used and a safety margin)
           const left = s.budgetMs > 0 ? s.budgetMs - (s.elapsedMs || 0) : FIXED_BUDGET;
           d = await AI.decideAsync(s.view, map, { ...dcfg, search: { pool, deadline: tRecv + left - SAFETY, maxDepth: MAXD, maxWidth: MAXW, replies: REPLIES, reserveMs: 120 } });
         } else d = AI.decide(s.view, map, dcfg);
