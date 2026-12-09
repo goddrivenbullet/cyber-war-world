@@ -1,0 +1,594 @@
+{
+ "id": "austerlitz",
+ "name": "Austerlitz",
+ "seed": 1805,
+ "turnLimit": 700,
+ "credits": {
+  "red": 12,
+  "blue": 12
+ },
+ "reinforce": {
+  "blue": {
+   "perTurn": 1,
+   "until": 40
+  }
+ },
+ "weakerSide": "blue",
+ "historicalWinner": "blue",
+ "map": {
+  "kind": "grid",
+  "hexKm": 3,
+  "turnDays": 0.03,
+  "terrain": [
+   "pppppppppppppppppppp",
+   "pppppppppppppppppppp",
+   "ppppppppppppfuffffff",
+   "ppppppppppppffffffff",
+   "pppppppppppppppppppp",
+   "ppppppppppuppppppppp",
+   "pppuppmmpppppppppppp",
+   "ppppppfmpupppppppppp",
+   "ppfppmfmmppffppppppp",
+   "fffpppummpfffppppppp",
+   "pfffppfmppffffpppppp",
+   "pffupp..ppfffppppppp",
+   "pppppp...ppppppppppp",
+   "ppppppp..ppppppppppp"
+  ],
+  "ownership": [
+   "bbbbbbbrrrrrrrrrrrrr",
+   "bbbbbbbrrrrrrrrrrrrr",
+   "bbbbbbbrrrrrrrrrrrrr",
+   "bbbbbbbrrrrrrrrrrrrr",
+   "bbbbbbbrrrrrrrrrrrrr",
+   "bbbbbbbrrrrrrrrrrrrr",
+   "bbbbbbbbrrrrrrrrrrrr",
+   "bbbbbbbrrrrrrrrrrrrr",
+   "bbbbbbbrrrrrrrrrrrrr",
+   "bbbbbbbrrrrrrrrrrrrr",
+   "bbbbbbbbrrrrrrrrrrrr",
+   "bbbbbb..rrrrrrrrrrrr",
+   "bbbbbb...rrrrrrrrrrr",
+   "bbbbbbb..rrrrrrrrrrr"
+  ],
+  "regionNames": [
+   "Pratzen",
+   "Goldbach",
+   "Brunn",
+   "Austerlitz",
+   "Olmutz road",
+   "Zuran"
+  ],
+  "regionGrid": [
+   "ccccffffffeeeeeeeeee",
+   "ccccffffffeeeeeeeeee",
+   "ccccfffffffeeeeeeeee",
+   "ccccffffffdeeeeeeeee",
+   "ccccffffffdddeeeeeee",
+   "ccccfffffddddeeeeeee",
+   "cccccfffaddddddeeeee",
+   "ccccffaaaddddddeeeee",
+   "ccccbbaaaadddddddeee",
+   "ccbbbbaaaddddddddeee",
+   "ccbbbbbaaaddddddddde",
+   "bbbbbb..aaddddddddde",
+   "bbbbbb...adddddddddd",
+   "bbbbbbb..adddddddddd"
+  ],
+  "datacenters": [
+   {
+    "name": "Pratzen Heights",
+    "at": [
+     7,
+     8
+    ],
+    "owner": "red",
+    "fw": 26,
+    "ids": 2,
+    "capital": true
+   },
+   {
+    "name": "Austerlitz (Slavkov)",
+    "at": [
+     9,
+     7
+    ],
+    "owner": "red",
+    "capital": true
+   },
+   {
+    "name": "Rausnitz (Rousinov)",
+    "at": [
+     10,
+     5
+    ],
+    "owner": "red"
+   },
+   {
+    "name": "Wischau (Vyskov)",
+    "at": [
+     13,
+     2
+    ],
+    "owner": "red"
+   },
+   {
+    "name": "Zuran Hill (Napoleon HQ)",
+    "at": [
+     7,
+     6
+    ],
+    "owner": "blue",
+    "fw": 24,
+    "ids": 2,
+    "capital": true
+   },
+   {
+    "name": "Telnitz-Sokolnitz",
+    "at": [
+     6,
+     9
+    ],
+    "owner": "blue",
+    "fw": 10,
+    "ids": 1
+   },
+   {
+    "name": "Santon Hill",
+    "at": [
+     6,
+     8
+    ],
+    "owner": "blue",
+    "fw": 16
+   },
+   {
+    "name": "Brunn (Brno)",
+    "at": [
+     3,
+     6
+    ],
+    "owner": "blue",
+    "capital": true
+   },
+   {
+    "name": "Raigern road (to Vienna)",
+    "at": [
+     3,
+     11
+    ],
+    "owner": "blue"
+   }
+  ],
+  "geo": {
+   "lon0": 16.45,
+   "lat0": 49.34,
+   "widthKm": 60,
+   "heightKm": 36
+  }
+ },
+ "forces": {
+  "red": [
+   {
+    "type": "inf",
+    "at": [
+     7,
+     9
+    ],
+    "name": "Dokhturov column 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     8,
+     8
+    ],
+    "name": "Dokhturov column 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     8,
+     9
+    ],
+    "name": "Langeron column 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     7,
+     7
+    ],
+    "name": "Langeron column 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     9,
+     8
+    ],
+    "name": "Przybyszewski column 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     8,
+     10
+    ],
+    "name": "Przybyszewski column 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     8,
+     7
+    ],
+    "name": "Kollowrat / Miloradovich column 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     8,
+     6
+    ],
+    "name": "Kollowrat / Miloradovich column 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     6,
+     7
+    ],
+    "name": "Kollowrat / Miloradovich column 3"
+   },
+   {
+    "type": "inf",
+    "at": [
+     9,
+     5
+    ],
+    "name": "Bagration advance guard 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     9,
+     6
+    ],
+    "name": "Bagration advance guard 2"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     10,
+     6
+    ],
+    "name": "Liechtenstein cavalry 1"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     10,
+     7
+    ],
+    "name": "Liechtenstein cavalry 2"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     10,
+     8
+    ],
+    "name": "Liechtenstein cavalry 3"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     7,
+     10
+    ],
+    "name": "Kienmayer hussars 1"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     6,
+     10
+    ],
+    "name": "Kienmayer hussars 2"
+   },
+   {
+    "type": "armor",
+    "at": [
+     11,
+     8
+    ],
+    "name": "Russian Imperial Guard 1"
+   },
+   {
+    "type": "armor",
+    "at": [
+     11,
+     7
+    ],
+    "name": "Russian Imperial Guard 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     9,
+     9
+    ],
+    "name": "Allied artillery 1"
+   },
+   {
+    "type": "spg",
+    "at": [
+     9,
+     10
+    ],
+    "name": "Allied artillery 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     10,
+     9
+    ],
+    "name": "Allied artillery 3"
+   }
+  ],
+  "blue": [
+   {
+    "type": "inf",
+    "at": [
+     5,
+     7
+    ],
+    "name": "Soult IV Corps (St-Hilaire, Vandamme) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     5,
+     9
+    ],
+    "name": "Soult IV Corps (St-Hilaire, Vandamme) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     5,
+     8
+    ],
+    "name": "Soult IV Corps (St-Hilaire, Vandamme) 3"
+   },
+   {
+    "type": "inf",
+    "at": [
+     6,
+     6
+    ],
+    "name": "Soult IV Corps (St-Hilaire, Vandamme) 4"
+   },
+   {
+    "type": "inf",
+    "at": [
+     6,
+     5
+    ],
+    "name": "Lannes V Corps 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     7,
+     5
+    ],
+    "name": "Lannes V Corps 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     5,
+     5
+    ],
+    "name": "Lannes V Corps 3"
+   },
+   {
+    "type": "inf",
+    "at": [
+     5,
+     6
+    ],
+    "name": "Bernadotte I Corps 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     4,
+     7
+    ],
+    "name": "Bernadotte I Corps 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     5,
+     10
+    ],
+    "name": "Legrand division at Telnitz"
+   },
+   {
+    "type": "inf",
+    "at": [
+     4,
+     12
+    ],
+    "name": "Davout III Corps (marching from Vienna) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     3,
+     12
+    ],
+    "name": "Davout III Corps (marching from Vienna) 2"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     6,
+     4
+    ],
+    "name": "Murat cavalry reserve 1"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     7,
+     4
+    ],
+    "name": "Murat cavalry reserve 2"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     4,
+     5
+    ],
+    "name": "Murat cavalry reserve 3"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     5,
+     4
+    ],
+    "name": "Murat cavalry reserve 4"
+   },
+   {
+    "type": "armor",
+    "at": [
+     4,
+     6
+    ],
+    "name": "Imperial Guard (Old Guard) 1"
+   },
+   {
+    "type": "armor",
+    "at": [
+     4,
+     8
+    ],
+    "name": "Imperial Guard (Old Guard) 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     4,
+     9
+    ],
+    "name": "Grande Batterie 1"
+   },
+   {
+    "type": "spg",
+    "at": [
+     8,
+     5
+    ],
+    "name": "Grande Batterie 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     3,
+     7
+    ],
+    "name": "Grande Batterie 3"
+   }
+  ]
+ },
+ "objectives": [
+  {
+   "type": "hold",
+   "side": "red",
+   "dcs": [
+    0,
+    1
+   ],
+   "note": "Hold the Pratzen Heights and Austerlitz"
+  },
+  {
+   "type": "capture",
+   "side": "blue",
+   "dcs": [
+    0
+   ],
+   "note": "Storm the Pratzen Heights"
+  }
+ ],
+ "victory": [
+  {
+   "type": "elimination"
+  },
+  {
+   "type": "hold_until",
+   "side": "blue",
+   "dcs": [
+    0,
+    1
+   ],
+   "turn": 70
+  },
+  {
+   "type": "hold_by_turn",
+   "side": "red",
+   "dcs": [
+    5,
+    8
+   ],
+   "turn": 400
+  }
+ ],
+ "hist": {
+  "era": "Napoleonic",
+  "year": 1805,
+  "date": "2 December 1805",
+  "location": "Austerlitz, Moravia (now Slavkov u Brna, Czech Republic; 49.13 N, 16.76 E)",
+  "commanders": {
+   "red": "Tsar Alexander I, Mikhail Kutuzov, Emperor Francis I, Franz von Weyrother",
+   "blue": "Napoleon I, with Soult, Lannes, Bernadotte, Davout and Murat"
+  },
+  "sides": {
+   "red": {
+    "name": "Russo-Austrian Allies (Third Coalition)",
+    "short": "Allies"
+   },
+   "blue": {
+    "name": "French Empire",
+    "short": "French"
+   }
+  },
+  "strength": {
+   "red": "73,000-89,000",
+   "blue": "65,000-75,000"
+  },
+  "casualties": {
+   "red": "27,000-36,000 (including 12,000-20,000 captured)",
+   "blue": "8,569-9,288"
+  },
+  "outcome": "French victory. Napoleon deliberately weakened his right to lure the Allies off the Pratzen Heights, then struck through their centre. Austria left the war (Treaty of Pressburg, 26 December 1805); the Holy Roman Empire was later dissolved.",
+  "blurb": "Napoleon's masterpiece, 2 December 1805. He baits the larger Russo-Austrian army into leaving the Pratzen Heights to roll up his thinned right wing, then smashes the weakened centre with the heights' fresh corps.",
+  "translation": [
+   "Line infantry corps -> inf",
+   "Imperial Guard and Russian Guard -> armor (elite heavy shock)",
+   "Cuirassiers and hussars -> ifv",
+   "Grande Batterie and Allied artillery -> spg"
+  ],
+  "sources": [
+   "https://en.wikipedia.org/wiki/Battle_of_Austerlitz"
+  ]
+ },
+ "historicalOutcome": "French victory. Napoleon deliberately weakened his right to lure the Allies off the Pratzen Heights, then struck through their centre. Austria left the war (Treaty of Pressburg, 26 December 1805); the Holy Roman Empire was later dissolved."
+}

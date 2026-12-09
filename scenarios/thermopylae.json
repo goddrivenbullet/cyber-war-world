@@ -1,0 +1,521 @@
+{
+ "id": "thermopylae",
+ "name": "Thermopylae",
+ "seed": 480,
+ "turnLimit": 700,
+ "reinforce": {
+  "red": {
+   "perTurn": 10,
+   "until": 80
+  }
+ },
+ "weakerSide": "blue",
+ "historicalWinner": "red",
+ "map": {
+  "kind": "grid",
+  "hexKm": 8,
+  "turnDays": 0.08,
+  "terrain": [
+   "mmmpppmmmmp.............",
+   "mmmppppppppp............",
+   "mmmpppupppppp...........",
+   "mmppppppppppf...........",
+   "mmmpppppppppff..........",
+   "mmpppppppppffff.........",
+   "mmmpppppppppfffp........",
+   "mmppppppppppffp.........",
+   "mmmpppppppppppp.........",
+   "mmppppppppppp...........",
+   "mmmpmmmmmmppp...........",
+   "mmffmmmmmmm.............",
+   "mmffffpppp..............",
+   "mfffffff................",
+   "mmpfffu.................",
+   "mmppfffuf...............",
+   "mmppppfffufff...........",
+   "mpppffpmffffu...........",
+   "mmppfffpppffff..........",
+   "mppffffmmppmffp.........",
+   "mpppfffummppppppp.......",
+   "pppppppmmppppppppp......",
+   "...pppp...pppppppppp....",
+   ".............mpupppp....",
+   "..............pmppppmm..",
+   "...............mmmmmmp..",
+   "................ppmpppp.",
+   "................ppppppp.",
+   ".................ppppppp",
+   "................ppppuppp"
+  ],
+  "ownership": [
+   "rrrrrrrrrrr.............",
+   "rrrrrrrrrrrr............",
+   "rrrrrrrrrrrrr...........",
+   "rrrrrrrrrrrrr...........",
+   "rrrrrrrrrrrrrr..........",
+   "rrrrrrrrrrrrrrr.........",
+   "rrrrrrrrrrrrrrrr........",
+   "rrrrrrrrrrrrrrr.........",
+   "rrrrrrrrrrrrrrr.........",
+   "rrrrrrrrrrrrr...........",
+   "rrrrrrrrrrrrr...........",
+   "rrrrrrrrrrr.............",
+   "rrrrrrrrrr..............",
+   "rrrrrrrr................",
+   "rrrrrrr.................",
+   "bbbbbbbbb...............",
+   "bbbbbbbbbbbbb...........",
+   "bbbbbbbbbbbbb...........",
+   "bbbbbbbbbbbbbb..........",
+   "bbbbbbbbbbbbbbb.........",
+   "bbbbbbb.bbbbbbbbb.......",
+   "bbbbbbbbbbbbbbbbbb......",
+   "...bbbb...bbbbbbbbbb....",
+   ".............bb.bbbb....",
+   "..............bbbbbbbb..",
+   "...............bbbbbbb..",
+   "................bbbbbbb.",
+   "................bbbbbbb.",
+   ".................bbbbbbb",
+   "................bbbbbbbb"
+  ],
+  "regionNames": [
+   "Thessaly",
+   "Malis",
+   "Phocis",
+   "Locris",
+   "Boeotia",
+   "Attica",
+   "Pindus"
+  ],
+  "regionGrid": [
+   "aaaaaaaaaaa.............",
+   "aaaaaaaaaaaa............",
+   "aaaaaaaaaaaaa...........",
+   "aaaaaaaaaaaaa...........",
+   "aaaaaaaaaaaaaa..........",
+   "aaaaaaaaaaaaaaa.........",
+   "gaaaaaaaaaaaaaaa........",
+   "ggaaaaaaaaaaaaa.........",
+   "ggggaaaaaaaaaad.........",
+   "ggggaabbbbbbd...........",
+   "gggggbbbbbbbd...........",
+   "ggggbbbbbbb.............",
+   "ggggbbbbbb..............",
+   "ggggbbbb................",
+   "ggggbbb.................",
+   "gggbbbbbb...............",
+   "gggcbbbbbbddd...........",
+   "ggccccccbdddd...........",
+   "gccccccccddddd..........",
+   "cccccccccddddde.........",
+   "ccccccccccdddeeee.......",
+   "cccccccccddeeeeeee......",
+   "...cccc...deeeeeeeee....",
+   ".............eeeeeef....",
+   "..............eeeeffff..",
+   "...............eefffff..",
+   "................effffff.",
+   "................fffffff.",
+   ".................fffffff",
+   "................ffffffff"
+  ],
+  "datacenters": [
+   {
+    "name": "The Hot Gates (Thermopylae)",
+    "at": [
+     7,
+     15
+    ],
+    "owner": "blue",
+    "fw": 34,
+    "ids": 2,
+    "capital": true
+   },
+   {
+    "name": "Persian camp at Trachis",
+    "at": [
+     6,
+     14
+    ],
+    "owner": "red",
+    "capital": true
+   },
+   {
+    "name": "Larissa (Thessaly base)",
+    "at": [
+     6,
+     2
+    ],
+    "owner": "red"
+   },
+   {
+    "name": "Anopaea Path",
+    "at": [
+     7,
+     16
+    ],
+    "owner": "blue",
+    "fw": 14
+   },
+   {
+    "name": "Alpenus (rear of the pass)",
+    "at": [
+     9,
+     16
+    ],
+    "owner": "blue",
+    "fw": 14
+   },
+   {
+    "name": "Delphi",
+    "at": [
+     7,
+     20
+    ]
+   },
+   {
+    "name": "Opous",
+    "at": [
+     12,
+     17
+    ],
+    "owner": "blue"
+   },
+   {
+    "name": "Thebes",
+    "at": [
+     15,
+     23
+    ]
+   },
+   {
+    "name": "Athens",
+    "at": [
+     20,
+     29
+    ],
+    "owner": "blue",
+    "capital": true
+   }
+  ],
+  "geo": {
+   "lon0": 21.8,
+   "lat0": 39.8,
+   "widthKm": 192,
+   "heightKm": 208
+  }
+ },
+ "forces": {
+  "red": [
+   {
+    "type": "inf",
+    "at": [
+     6,
+     13
+    ],
+    "name": "Immortals 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     6,
+     15
+    ],
+    "name": "Immortals 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     7,
+     13
+    ],
+    "name": "Immortals 3"
+   },
+   {
+    "type": "inf",
+    "at": [
+     5,
+     13
+    ],
+    "name": "Immortals 4"
+   },
+   {
+    "type": "inf",
+    "at": [
+     6,
+     9
+    ],
+    "name": "Persian levy 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     5,
+     9
+    ],
+    "name": "Persian levy 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     6,
+     8
+    ],
+    "name": "Persian levy 3"
+   },
+   {
+    "type": "inf",
+    "at": [
+     6,
+     10
+    ],
+    "name": "Persian levy 4"
+   },
+   {
+    "type": "inf",
+    "at": [
+     7,
+     8
+    ],
+    "name": "Persian levy 5"
+   },
+   {
+    "type": "inf",
+    "at": [
+     7,
+     10
+    ],
+    "name": "Persian levy 6"
+   },
+   {
+    "type": "inf",
+    "at": [
+     5,
+     8
+    ],
+    "name": "Persian levy 7"
+   },
+   {
+    "type": "inf",
+    "at": [
+     5,
+     10
+    ],
+    "name": "Persian levy 8"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     6,
+     7
+    ],
+    "name": "Persian cavalry 1"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     5,
+     7
+    ],
+    "name": "Persian cavalry 2"
+   },
+   {
+    "type": "mlrs",
+    "at": [
+     6,
+     12
+    ],
+    "name": "Archer corps 1"
+   },
+   {
+    "type": "mlrs",
+    "at": [
+     6,
+     11
+    ],
+    "name": "Archer corps 2"
+   },
+   {
+    "type": "drone",
+    "at": [
+     12,
+     8
+    ],
+    "name": "Persian fleet (Artemisium) 1"
+   },
+   {
+    "type": "drone",
+    "at": [
+     12,
+     8
+    ],
+    "name": "Persian fleet (Artemisium) 2"
+   }
+  ],
+  "blue": [
+   {
+    "type": "armor",
+    "at": [
+     8,
+     16
+    ],
+    "name": "Spartan Hippeis (300)"
+   },
+   {
+    "type": "armor",
+    "at": [
+     8,
+     15
+    ],
+    "name": "Spartan & Helot hoplites"
+   },
+   {
+    "type": "inf",
+    "at": [
+     8,
+     17
+    ],
+    "name": "Thespian and Theban hoplites 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     7,
+     17
+    ],
+    "name": "Thespian and Theban hoplites 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     10,
+     16
+    ],
+    "name": "Peloponnesian hoplites 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     9,
+     17
+    ],
+    "name": "Peloponnesian hoplites 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     10,
+     17
+    ],
+    "name": "Peloponnesian hoplites 3"
+   },
+   {
+    "type": "inf",
+    "at": [
+     6,
+     17
+    ],
+    "name": "Phocian guard (Anopaea path)"
+   },
+   {
+    "type": "inf",
+    "at": [
+     13,
+     18
+    ],
+    "name": "Locrian levy"
+   },
+   {
+    "type": "drone",
+    "at": [
+     20,
+     28
+    ],
+    "name": "Athenian fleet (Artemisium)"
+   }
+  ]
+ },
+ "objectives": [
+  {
+   "type": "hold",
+   "side": "blue",
+   "dcs": [
+    0
+   ],
+   "note": "Hold the Hot Gates"
+  },
+  {
+   "type": "capture",
+   "side": "red",
+   "dcs": [
+    0,
+    8
+   ],
+   "note": "Take the Hot Gates and Athens"
+  }
+ ],
+ "victory": [
+  {
+   "type": "elimination"
+  },
+  {
+   "type": "hold_until",
+   "side": "blue",
+   "dcs": [
+    0
+   ],
+   "turn": 90
+  },
+  {
+   "type": "hold_by_turn",
+   "side": "red",
+   "dcs": [
+    0,
+    8
+   ],
+   "turn": 400
+  }
+ ],
+ "hist": {
+  "era": "Ancient",
+  "year": -480,
+  "date": "480 BC (three days; sources disagree on the month: 21-23 July, 20 August or 8-10 September)",
+  "location": "Thermopylae, Greece (38.80 N, 22.54 E)",
+  "commanders": {
+   "red": "Xerxes I, with Mardonius and Hydarnes",
+   "blue": "Leonidas I of Sparta (killed), Demophilus of Thespiae (killed), Leontiades of Thebes"
+  },
+  "sides": {
+   "red": {
+    "name": "Achaemenid Persian Empire",
+    "short": "Persia"
+   },
+   "blue": {
+    "name": "Allied Greek city-states led by Sparta",
+    "short": "Greeks"
+   }
+  },
+  "strength": {
+   "red": "40,000-300,000 for the whole invasion force (modern range; Herodotus claims millions)",
+   "blue": "about 7,700"
+  },
+  "casualties": {
+   "red": "c. 20,000 (Herodotus); about 1,000 (modern estimate)",
+   "blue": "about 4,000 (Herodotus)"
+  },
+  "outcome": "Persian victory. After a local named Ephialtes revealed the Anopaea path, Leonidas dismissed most of the army and a rearguard of 300 Spartans and 700 Thespians (and others) fought on; Persia gained control of Phocis, Boeotia and Attica.",
+  "blurb": "August (or September) 480 BC. A small Greek army under King Leonidas of Sparta blocks the coastal pass at Thermopylae against Xerxes' vast Persian invasion. The Greeks hold the narrow Hot Gates for days until a local shows the Persians the mountain path behind them.",
+  "translation": [
+   "Spartan Hippeis and hoplite phalanxes -> armor (heavily protected shock infantry)",
+   "Persian levies and Immortals -> inf",
+   "Persian cavalry -> ifv (fast shock)",
+   "Persian archers -> mlrs (massed missile fire)",
+   "Fleets at Artemisium -> drone (sea power projected over the coast)"
+  ],
+  "sources": [
+   "https://en.wikipedia.org/wiki/Battle_of_Thermopylae"
+  ]
+ },
+ "historicalOutcome": "Persian victory. After a local named Ephialtes revealed the Anopaea path, Leonidas dismissed most of the army and a rearguard of 300 Spartans and 700 Thespians (and others) fought on; Persia gained control of Phocis, Boeotia and Attica."
+}

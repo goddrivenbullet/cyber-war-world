@@ -1,0 +1,630 @@
+{
+ "id": "gettysburg",
+ "name": "Gettysburg",
+ "seed": 1863,
+ "turnLimit": 700,
+ "reinforce": {
+  "red": {
+   "perTurn": 5,
+   "until": 80
+  }
+ },
+ "credits": {
+  "red": 16,
+  "blue": 12
+ },
+ "weakerSide": "red",
+ "historicalWinner": "blue",
+ "map": {
+  "kind": "grid",
+  "hexKm": 2,
+  "turnDays": 0.03,
+  "terrain": [
+   "mmmppppppppppppppppppppppp",
+   "mmmppppppppppppppfpppppppp",
+   "pmmmpppppppppppppuffpppppp",
+   "pmmpppppppppppppffffpppppp",
+   "ppmmppppppppppppffffpppppp",
+   "pmmmpppppppupppppffppppppp",
+   "ppmmmpppuppppppppppppppppp",
+   "ppmmmpppppppppfppppppppppp",
+   "pppmmppppppffpffpppppppppp",
+   "pppmmppppppffpfppppppppppp",
+   "pppmmmppppppfumfpppppppppp",
+   "pppmmmpppppffmffpppppppupp",
+   "ppppmmpupppfffffpppppppppp",
+   "pppmmmppppppfmfppppppppppp",
+   "ppppmmppppppppffpppppppppp",
+   "pppmmmfffppppppppppupppppp",
+   "ppppmmffffppppppppppppfffp",
+   "pppmmffffppppppppppppffffp",
+   "pppmmmfffuppppppppppppffff",
+   "pppmmppppppppppppppppffffp",
+   "pppmmmpppppppppppppppppfpp",
+   "ppmmmppppppppppupppppppppp"
+  ],
+  "ownership": [
+   "rrrrrrrrrrrrrrrrrrrrrrrrrr",
+   "rrrrrrrrrrrrrrrrrrrrrrrrrr",
+   "rrrrrrrrrrrrrrrrrrrrrrrrrr",
+   "rrrrrrrrrrrrrrrrrrrrrrrrrr",
+   "rrrrrrrrrrrrrrrrrrrrrrrrrr",
+   "rrrrrrrrrrrrrrrrrbbbbbbbbb",
+   "rrrrrrrrrrrrrrrrbbbbbbbbbb",
+   "rrrrrrrrrrrrrrrbbbbbbbbbbb",
+   "rrrrrrrrrrrrrrrbbbbbbbbbbb",
+   "rrrrrrrrrrr.bbbbbbbbbbbbbb",
+   "rrrrrrrrrrrrb.bbbbbbbbbbbb",
+   "rrrrrrrrrbbbbbbbbbbbbbbbbb",
+   "bbbbbbbrbbbbbbbbbbbbbbbbbb",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbb"
+  ],
+  "regionNames": [
+   "South Mountain",
+   "Cashtown road",
+   "Gettysburg",
+   "Rock Creek",
+   "Emmitsburg road",
+   "Taneytown road",
+   "Hanover road"
+  ],
+  "regionGrid": [
+   "bbbbbbbbbbbbbbdddddddddddd",
+   "bbbbbbbbbbbbbddddddddddddg",
+   "bbbbbbbbbbbbbdddddddddddgg",
+   "bbbbbbbbbbbbbddddddddddggg",
+   "abbbbbbbbbbbbddddddddddggg",
+   "abbbbbbbbbbbbdddddddddgggg",
+   "aaabbbbbbbbbbdddddddddgggg",
+   "aaaabbbbbbbcccdddddddggggg",
+   "aaaaabbbbbbccccddddddggggg",
+   "aaaaaabbbbcccccdddddgggggg",
+   "aaaaaaaabccccccccdddgggggg",
+   "aaaaaaaacccccccccddggggggg",
+   "aaaaaaaaeeccccccccdggggggg",
+   "aaaaaaaaeeeccccccffggggggg",
+   "aaaaaaaaeeeeecccffffgggggg",
+   "aaaaaaaeeeeeeeffffffgggggg",
+   "aaaaaaaeeeeeeefffffffggggg",
+   "aaaaaaeeeeeeeffffffffggggg",
+   "aaaaaaeeeeeeeefffffffffggg",
+   "aaaaaeeeeeeeeffffffffffggg",
+   "aaaaaeeeeeeeefffffffffffgg",
+   "aaaaeeeeeeeeefffffffffffgg"
+  ],
+  "datacenters": [
+   {
+    "name": "Cashtown",
+    "at": [
+     8,
+     6
+    ],
+    "owner": "red",
+    "capital": true
+   },
+   {
+    "name": "Heidlersburg",
+    "at": [
+     17,
+     2
+    ],
+    "owner": "red"
+   },
+   {
+    "name": "Fairfield Gap",
+    "at": [
+     7,
+     12
+    ],
+    "owner": "red"
+   },
+   {
+    "name": "Mummasburg (Ewell)",
+    "at": [
+     11,
+     5
+    ],
+    "owner": "red"
+   },
+   {
+    "name": "Gettysburg (crossroads)",
+    "at": [
+     13,
+     10
+    ],
+    "fw": 16
+   },
+   {
+    "name": "McPherson Ridge",
+    "at": [
+     11,
+     9
+    ]
+   },
+   {
+    "name": "Cemetery Hill / Culp's Hill",
+    "at": [
+     14,
+     10
+    ],
+    "owner": "blue",
+    "fw": 26,
+    "ids": 2
+   },
+   {
+    "name": "Little Round Top",
+    "at": [
+     13,
+     12
+    ],
+    "owner": "blue",
+    "fw": 22,
+    "ids": 2
+   },
+   {
+    "name": "Taneytown (Meade HQ)",
+    "at": [
+     15,
+     21
+    ],
+    "owner": "blue",
+    "capital": true
+   },
+   {
+    "name": "Emmitsburg",
+    "at": [
+     9,
+     18
+    ],
+    "owner": "blue"
+   },
+   {
+    "name": "Littlestown",
+    "at": [
+     19,
+     15
+    ],
+    "owner": "blue"
+   },
+   {
+    "name": "Hanover Junction (to Baltimore)",
+    "at": [
+     23,
+     11
+    ],
+    "owner": "blue"
+   }
+  ],
+  "geo": {
+   "lon0": -77.55,
+   "lat0": 39.99,
+   "widthKm": 52,
+   "heightKm": 38
+  }
+ },
+ "forces": {
+  "red": [
+   {
+    "type": "inf",
+    "at": [
+     8,
+     7
+    ],
+    "name": "Heth / Pender (III Corps) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     9,
+     6
+    ],
+    "name": "Heth / Pender (III Corps) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     7,
+     7
+    ],
+    "name": "Heth / Pender (III Corps) 3"
+   },
+   {
+    "type": "inf",
+    "at": [
+     9,
+     7
+    ],
+    "name": "Heth / Pender (III Corps) 4"
+   },
+   {
+    "type": "inf",
+    "at": [
+     16,
+     3
+    ],
+    "name": "Early / Rodes (II Corps) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     16,
+     2
+    ],
+    "name": "Early / Rodes (II Corps) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     17,
+     3
+    ],
+    "name": "Early / Rodes (II Corps) 3"
+   },
+   {
+    "type": "inf",
+    "at": [
+     15,
+     3
+    ],
+    "name": "Early / Rodes (II Corps) 4"
+   },
+   {
+    "type": "inf",
+    "at": [
+     3,
+     5
+    ],
+    "name": "Longstreet (I Corps) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     4,
+     5
+    ],
+    "name": "Longstreet (I Corps) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     4,
+     6
+    ],
+    "name": "Longstreet (I Corps) 3"
+   },
+   {
+    "type": "armor",
+    "at": [
+     2,
+     3
+    ],
+    "name": "Pickett division"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     6,
+     4
+    ],
+    "name": "Jenkins / Imboden cavalry"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     25,
+     7
+    ],
+    "name": "Stuart cavalry (away on the ride east) 1"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     25,
+     5
+    ],
+    "name": "Stuart cavalry (away on the ride east) 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     8,
+     5
+    ],
+    "name": "Confederate artillery 1"
+   },
+   {
+    "type": "spg",
+    "at": [
+     9,
+     5
+    ],
+    "name": "Confederate artillery 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     10,
+     6
+    ],
+    "name": "Confederate artillery 3"
+   },
+   {
+    "type": "spg",
+    "at": [
+     9,
+     4
+    ],
+    "name": "Confederate artillery 4"
+   }
+  ],
+  "blue": [
+   {
+    "type": "ifv",
+    "at": [
+     12,
+     9
+    ],
+    "name": "Buford cavalry 1"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     12,
+     8
+    ],
+    "name": "Buford cavalry 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     11,
+     16
+    ],
+    "name": "I Corps (Reynolds) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     11,
+     15
+    ],
+    "name": "I Corps (Reynolds) 2"
+   },
+   {
+    "type": "armor",
+    "at": [
+     11,
+     14
+    ],
+    "name": "Iron Brigade"
+   },
+   {
+    "type": "inf",
+    "at": [
+     9,
+     17
+    ],
+    "name": "XI Corps (Howard) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     8,
+     17
+    ],
+    "name": "XI Corps (Howard) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     10,
+     19
+    ],
+    "name": "III Corps (Sickles) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     10,
+     18
+    ],
+    "name": "III Corps (Sickles) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     16,
+     20
+    ],
+    "name": "II Corps (Hancock) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     15,
+     20
+    ],
+    "name": "II Corps (Hancock) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     19,
+     14
+    ],
+    "name": "XII Corps (Slocum) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     18,
+     15
+    ],
+    "name": "XII Corps (Slocum) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     23,
+     12
+    ],
+    "name": "V Corps (Sykes) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     24,
+     12
+    ],
+    "name": "V Corps (Sykes) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     25,
+     21
+    ],
+    "name": "VI Corps (Sedgwick) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     25,
+     20
+    ],
+    "name": "VI Corps (Sedgwick) 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     16,
+     21
+    ],
+    "name": "Artillery Reserve (Hunt) 1"
+   },
+   {
+    "type": "spg",
+    "at": [
+     17,
+     20
+    ],
+    "name": "Artillery Reserve (Hunt) 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     17,
+     21
+    ],
+    "name": "Artillery Reserve (Hunt) 3"
+   },
+   {
+    "type": "spg",
+    "at": [
+     14,
+     21
+    ],
+    "name": "Artillery Reserve (Hunt) 4"
+   },
+   {
+    "type": "spg",
+    "at": [
+     16,
+     19
+    ],
+    "name": "Artillery Reserve (Hunt) 5"
+   }
+  ]
+ },
+ "objectives": [
+  {
+   "type": "capture",
+   "side": "red",
+   "dcs": [
+    6,
+    7
+   ],
+   "note": "Take Cemetery Hill / Culp's Hill and Little Round Top"
+  },
+  {
+   "type": "hold",
+   "side": "blue",
+   "dcs": [
+    6,
+    7
+   ],
+   "note": "Hold the high ground"
+  }
+ ],
+ "victory": [
+  {
+   "type": "elimination"
+  },
+  {
+   "type": "hold_by_turn",
+   "side": "red",
+   "dcs": [
+    6,
+    7
+   ],
+   "turn": 400
+  },
+  {
+   "type": "hold_until",
+   "side": "blue",
+   "dcs": [
+    6,
+    7
+   ],
+   "turn": 90
+  }
+ ],
+ "hist": {
+  "era": "American Civil War",
+  "year": 1863,
+  "date": "July 1-3, 1863",
+  "location": "Gettysburg, Pennsylvania (39.81 N, 77.23 W)",
+  "commanders": {
+   "red": "Gen. Robert E. Lee (Army of Northern Virginia)",
+   "blue": "Maj. Gen. George G. Meade (Army of the Potomac)"
+  },
+  "sides": {
+   "red": {
+    "name": "Confederate States Army of Northern Virginia",
+    "short": "Confederates"
+   },
+   "blue": {
+    "name": "Union Army of the Potomac",
+    "short": "Union"
+   }
+  },
+  "strength": {
+   "red": "65,000-75,000 (possibly 80,000), 270 guns",
+   "blue": "93,500-104,256, 360 guns"
+  },
+  "casualties": {
+   "red": "23,000-28,000",
+   "blue": "23,049"
+  },
+  "outcome": "Union victory. The Union held its fish-hook line on Cemetery Hill, Culp's Hill and Cemetery Ridge; Pickett's Charge (about 12,000 Confederate infantry) failed on 3 July. Widely considered the turning point of the war.",
+  "blurb": "Three days in July 1863. Lee's Confederates invade Pennsylvania and collide with Meade's Union army at a crossroads town. The Union digs in on the high ground south of Gettysburg and holds it against everything Lee throws at it.",
+  "translation": [
+   "Infantry corps -> inf",
+   "Iron Brigade and Pickett's division (elite assault troops) -> armor",
+   "Cavalry -> ifv",
+   "Artillery reserves -> spg"
+  ],
+  "sources": [
+   "https://en.wikipedia.org/wiki/Battle_of_Gettysburg"
+  ]
+ },
+ "historicalOutcome": "Union victory. The Union held its fish-hook line on Cemetery Hill, Culp's Hill and Cemetery Ridge; Pickett's Charge (about 12,000 Confederate infantry) failed on 3 July. Widely considered the turning point of the war."
+}

@@ -1,0 +1,680 @@
+{
+ "id": "normandy",
+ "name": "Normandy landings (D-Day)",
+ "seed": 1944,
+ "turnLimit": 700,
+ "reinforce": {
+  "red": {
+   "perTurn": 9.5,
+   "until": 40
+  }
+ },
+ "credits": {
+  "red": 20,
+  "blue": 20
+ },
+ "weakerSide": "blue",
+ "historicalWinner": "red",
+ "map": {
+  "kind": "grid",
+  "hexKm": 4.5,
+  "turnDays": 0.045,
+  "terrain": [
+   "...................................",
+   ".......p...........................",
+   "....uppppp.........................",
+   "...mmppppp.........................",
+   "...mmppppp.........................",
+   "..pppppppp.........................",
+   "..ppppppppp........................",
+   ".pffffffff.........................",
+   "..ffffffddd........................",
+   ".pffffffudf.......................p",
+   "..ffffffdddd.pup.................pp",
+   "..ffffffdddpppppuppp...........pppp",
+   "..ffffffddudppppppppppppp.....ppppp",
+   "...fffffdddpppppppuppppppuppppppppp",
+   "....ffffffffppppppppppppppupppppppp",
+   "....ffffffffpfffppppppppppppppppppp",
+   ".....fffffffffffffppppppupppppppppu",
+   "....ffffffffuffffpppppppppppppppppp",
+   ".....fffffffffffffppppppppppppppppp",
+   ".....ffufffffffffpppppppppppppppppp",
+   ".....fffffffffffffppppppppppppppppp",
+   "....fffffffffffffpppppppppppppppppp",
+   ".....fffffffffffffppppmpppppppppppp",
+   "....fffffffffffffpppmmmmppppppppppp",
+   "....ffffffffffffffppmmmmmppuppppppp",
+   "...ffffffffffffffppmmmmmmpppppppppp"
+  ],
+  "ownership": [
+   "...................................",
+   "...................................",
+   "....bbbb...........................",
+   "...bbbb............................",
+   "...bbbb............................",
+   "..bbbb.............................",
+   "....b..............................",
+   "...................................",
+   ".........rr........................",
+   "........rrr........................",
+   ".........brr..rr...................",
+   "........bbbb..rrrrrr...............",
+   "........bbbbb.bbbbbbrrrrr..........",
+   ".......bbbbbb.bbbbbbbbbbbrr.....bbb",
+   "........bbbbbb.bbb.bbbbbbbrb....bbb",
+   ".........bbbbbb....bbbbbbbbb...bbbb",
+   "..........bbbbbb.....bbbbbbb...bbbb",
+   ".....bbbb.bbbbbb.....bbbbbbb..bbbbb",
+   ".....bbbbbbbbbbb......bbbbbb...bbbb",
+   ".....bbbbbbbbbb.......bbbb.....bbbb",
+   ".....bbbbb.bbbb..................bb",
+   ".....bbbb................bbbb......",
+   "......bbb................bbbbbb....",
+   "........................bbbbbb.....",
+   ".........................bbbbbb....",
+   ".........................bbbbb....."
+  ],
+  "regionNames": [
+   "Cotentin",
+   "Carentan marshes",
+   "Bessin",
+   "Caen plain",
+   "Bocage",
+   "Pays d'Auge",
+   "Suisse Normande"
+  ],
+  "regionGrid": [
+   "...................................",
+   ".......a...........................",
+   "....aaaaaa.........................",
+   "...aaaaaaa.........................",
+   "...aaaaaaa.........................",
+   "..aaaaaaaa.........................",
+   "..aaaaaaaaa........................",
+   ".aaaaaaaaa.........................",
+   "..aaaaaaaaa........................",
+   ".aaaaaaaaab.......................f",
+   "..aaaaaaabbb.bcc.................ff",
+   "..aaaaaabbbbbbcccccc...........ffff",
+   "..aaaaabbbbbbbcccccccdddd.....fffff",
+   "...aabbbbbbbbccccccccddddddffffffff",
+   "....bbbbbbbbbbcccccccdddddddfffffff",
+   "....bbbbbbbbbcccccccddddddddfffffff",
+   ".....bbbbbbbbcccccccddddddddfffffff",
+   "....bbbbbbbbeccccccdddddddddfffffff",
+   ".....bbbbbbeeeeeccccdddddddddffffff",
+   ".....bbbbeeeeeeeeecdddddddddfffffff",
+   ".....bbeeeeeeeeeeeeedddddddddffffff",
+   "....beeeeeeeeeeeeeeggggggggggffffff",
+   ".....eeeeeeeeeeeeeeeggggggggggfffff",
+   "....eeeeeeeeeeeeeeeggggggggggggffff",
+   "....eeeeeeeeeeeeeeegggggggggggggfff",
+   "...eeeeeeeeeeeeeeeegggggggggggggfff"
+  ],
+  "datacenters": [
+   {
+    "name": "Utah Beach",
+    "at": [
+     10,
+     9
+    ],
+    "owner": "red",
+    "fw": 14
+   },
+   {
+    "name": "Omaha Beach",
+    "at": [
+     16,
+     11
+    ],
+    "owner": "red",
+    "fw": 12
+   },
+   {
+    "name": "Gold Beach (Arromanches)",
+    "at": [
+     20,
+     12
+    ],
+    "owner": "red",
+    "fw": 14
+   },
+   {
+    "name": "Juno Beach (Courseulles)",
+    "at": [
+     23,
+     12
+    ],
+    "owner": "red",
+    "fw": 14
+   },
+   {
+    "name": "Sword Beach (Ouistreham)",
+    "at": [
+     25,
+     13
+    ],
+    "owner": "red",
+    "fw": 14
+   },
+   {
+    "name": "Sainte-Mere-Eglise (82nd Airborne)",
+    "at": [
+     8,
+     9
+    ],
+    "owner": "red",
+    "fw": 10
+   },
+   {
+    "name": "Pegasus Bridge (6th Airborne)",
+    "at": [
+     26,
+     14
+    ],
+    "owner": "red",
+    "fw": 10
+   },
+   {
+    "name": "Bayeux",
+    "at": [
+     18,
+     13
+    ],
+    "owner": "blue"
+   },
+   {
+    "name": "Carentan",
+    "at": [
+     10,
+     12
+    ],
+    "owner": "blue",
+    "fw": 18
+   },
+   {
+    "name": "Caen",
+    "at": [
+     24,
+     16
+    ],
+    "owner": "blue",
+    "capital": true,
+    "fw": 24,
+    "ids": 2
+   },
+   {
+    "name": "Saint-Lo",
+    "at": [
+     12,
+     17
+    ],
+    "owner": "blue",
+    "fw": 18
+   },
+   {
+    "name": "Cherbourg",
+    "at": [
+     4,
+     2
+    ],
+    "owner": "blue",
+    "fw": 22
+   },
+   {
+    "name": "Falaise",
+    "at": [
+     27,
+     24
+    ],
+    "owner": "blue"
+   },
+   {
+    "name": "Lisieux",
+    "at": [
+     34,
+     16
+    ],
+    "owner": "blue"
+   },
+   {
+    "name": "Coutances",
+    "at": [
+     7,
+     19
+    ],
+    "owner": "blue"
+   }
+  ],
+  "geo": {
+   "lon0": -1.9,
+   "lat0": 49.75,
+   "widthKm": 158,
+   "heightKm": 101
+  }
+ },
+ "forces": {
+  "red": [
+   {
+    "type": "inf",
+    "at": [
+     11,
+     10
+    ],
+    "name": "4th Infantry Division (Utah) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     10,
+     10
+    ],
+    "name": "4th Infantry Division (Utah) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     15,
+     11
+    ],
+    "name": "1st / 29th Infantry Divisions (Omaha) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     15,
+     10
+    ],
+    "name": "1st / 29th Infantry Divisions (Omaha) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     21,
+     12
+    ],
+    "name": "50th Division (Gold) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     19,
+     11
+    ],
+    "name": "50th Division (Gold) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     22,
+     12
+    ],
+    "name": "3rd Canadian Division (Juno) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     24,
+     12
+    ],
+    "name": "3rd Canadian Division (Juno) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     26,
+     13
+    ],
+    "name": "3rd British Division (Sword) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     24,
+     13
+    ],
+    "name": "3rd British Division (Sword) 2"
+   },
+   {
+    "type": "armor",
+    "at": [
+     16,
+     12
+    ],
+    "name": "Amphibious DD tanks (Omaha)"
+   },
+   {
+    "type": "armor",
+    "at": [
+     20,
+     13
+    ],
+    "name": "8th Armoured Brigade (Gold)"
+   },
+   {
+    "type": "armor",
+    "at": [
+     22,
+     13
+    ],
+    "name": "2nd Canadian Armoured Brigade (Juno)"
+   },
+   {
+    "type": "armor",
+    "at": [
+     25,
+     14
+    ],
+    "name": "27th Armoured Brigade (Sword)"
+   },
+   {
+    "type": "inf",
+    "at": [
+     9,
+     9
+    ],
+    "name": "82nd / 101st Airborne 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     9,
+     10
+    ],
+    "name": "82nd / 101st Airborne 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     25,
+     15
+    ],
+    "name": "6th Airborne"
+   },
+   {
+    "type": "spg",
+    "at": [
+     18,
+     11
+    ],
+    "name": "Naval gunfire support 1"
+   },
+   {
+    "type": "spg",
+    "at": [
+     19,
+     12
+    ],
+    "name": "Naval gunfire support 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     18,
+     12
+    ],
+    "name": "Naval gunfire support 3"
+   },
+   {
+    "type": "spg",
+    "at": [
+     17,
+     11
+    ],
+    "name": "Naval gunfire support 4"
+   },
+   {
+    "type": "drone",
+    "at": [
+     22,
+     12
+    ],
+    "name": "Allied tactical air forces 1"
+   },
+   {
+    "type": "drone",
+    "at": [
+     22,
+     12
+    ],
+    "name": "Allied tactical air forces 2"
+   },
+   {
+    "type": "drone",
+    "at": [
+     22,
+     12
+    ],
+    "name": "Allied tactical air forces 3"
+   },
+   {
+    "type": "drone",
+    "at": [
+     22,
+     12
+    ],
+    "name": "Allied tactical air forces 4"
+   }
+  ],
+  "blue": [
+   {
+    "type": "inf",
+    "at": [
+     10,
+     11
+    ],
+    "name": "709th Static Division (Utah)"
+   },
+   {
+    "type": "inf",
+    "at": [
+     17,
+     12
+    ],
+    "name": "352nd Infantry Division (Omaha) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     15,
+     12
+    ],
+    "name": "352nd Infantry Division (Omaha) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     23,
+     13
+    ],
+    "name": "716th Static Division (Gold-Juno-Sword) 1"
+   },
+   {
+    "type": "inf",
+    "at": [
+     21,
+     13
+    ],
+    "name": "716th Static Division (Gold-Juno-Sword) 2"
+   },
+   {
+    "type": "inf",
+    "at": [
+     8,
+     12
+    ],
+    "name": "91st Luftlande Division"
+   },
+   {
+    "type": "armor",
+    "at": [
+     24,
+     17
+    ],
+    "name": "21st Panzer Division (Caen) 1"
+   },
+   {
+    "type": "armor",
+    "at": [
+     25,
+     16
+    ],
+    "name": "21st Panzer Division (Caen) 2"
+   },
+   {
+    "type": "armor",
+    "at": [
+     33,
+     17
+    ],
+    "name": "12th SS Panzer Division"
+   },
+   {
+    "type": "armor",
+    "at": [
+     28,
+     24
+    ],
+    "name": "Panzer Lehr Division"
+   },
+   {
+    "type": "ifv",
+    "at": [
+     13,
+     17
+    ],
+    "name": "17th SS Panzergrenadier Division"
+   },
+   {
+    "type": "spg",
+    "at": [
+     14,
+     10
+    ],
+    "name": "Atlantic Wall coastal batteries 1"
+   },
+   {
+    "type": "spg",
+    "at": [
+     14,
+     11
+    ],
+    "name": "Atlantic Wall coastal batteries 2"
+   },
+   {
+    "type": "spg",
+    "at": [
+     13,
+     11
+    ],
+    "name": "Atlantic Wall coastal batteries 3"
+   },
+   {
+    "type": "drone",
+    "at": [
+     25,
+     17
+    ],
+    "name": "Luftwaffe fighter wing"
+   }
+  ]
+ },
+ "objectives": [
+  {
+   "type": "capture",
+   "side": "red",
+   "dcs": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    7,
+    8,
+    9
+   ],
+   "note": "Hold all five beaches and link up through Bayeux, Carentan and Caen"
+  },
+  {
+   "type": "hold",
+   "side": "blue",
+   "dcs": [
+    8,
+    9
+   ],
+   "note": "Hold Carentan and Caen"
+  }
+ ],
+ "victory": [
+  {
+   "type": "elimination"
+  },
+  {
+   "type": "hold_by_turn",
+   "side": "red",
+   "dcs": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    7,
+    8,
+    9
+   ],
+   "turn": 400
+  },
+  {
+   "type": "hold_until",
+   "side": "blue",
+   "dcs": [
+    8,
+    9
+   ],
+   "turn": 60
+  }
+ ],
+ "hist": {
+  "era": "World War II",
+  "year": 1944,
+  "date": "6 June 1944 (D-Day)",
+  "location": "Normandy, France (49.34 N, 0.60 W)",
+  "commanders": {
+   "red": "Eisenhower (Supreme Commander), Montgomery, Bradley, Dempsey, Ramsay",
+   "blue": "von Rundstedt, Rommel, Geyr von Schweppenburg, Dollmann (killed)"
+  },
+  "sides": {
+   "red": {
+    "name": "Western Allies (US, UK, Canada and others)",
+    "short": "Allies"
+   },
+   "blue": {
+    "name": "Germany (7th Army and Panzer reserves)",
+    "short": "Germans"
+   }
+  },
+  "strength": {
+   "red": "156,115 soldiers landed, about 195,700 naval personnel, about 5,000 ships",
+   "blue": "50,350+ and 170 coastal artillery guns"
+  },
+  "casualties": {
+   "red": "at least 10,000 (4,414 confirmed killed)",
+   "blue": "4,000-9,000"
+  },
+  "outcome": "Allied victory. Five beachheads were established, but Caen, a first-day objective, was not taken until 21 July and all five beachheads were not joined until 12 June.",
+  "blurb": "D-Day, 6 June 1944. Airborne troops drop behind the coast before dawn and five Allied divisions storm the Atlantic Wall at Utah, Omaha, Gold, Juno and Sword. The Germans must contain the beachheads before the Allies link up and break out.",
+  "translation": [
+   "Assault infantry divisions and airborne -> inf",
+   "Amphibious and armoured brigades -> armor",
+   "Naval gunfire and German coastal batteries -> spg",
+   "Allied and German air forces -> drone",
+   "Panzer divisions -> armor; Panzergrenadiers -> ifv",
+   "Sea-lift of fresh divisions -> reinforcement credits per turn"
+  ],
+  "sources": [
+   "https://en.wikipedia.org/wiki/Normandy_landings"
+  ]
+ },
+ "historicalOutcome": "Allied victory. Five beachheads were established, but Caen, a first-day objective, was not taken until 21 July and all five beachheads were not joined until 12 June."
+}

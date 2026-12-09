@@ -1,4 +1,4 @@
-# Scenario file format (v1)
+# Scenario file format (v1, with v2 additions below)
 
 A scenario is one JSON file in `scenarios/`, loaded with `SCENARIO=<file>` (path or file name) or
 `shared/scenario.js` `loadScenario()`. All "hacking" is simulated game mechanics.
@@ -47,3 +47,24 @@ Victory details: `hold_by_turn` is checked after every turn; the side wins on th
 owns all listed tiles (a `dc` index may be given instead of `tiles`). `destroy_target` (`{side, dc}`) wins for `side`
 once that datacenter changes hands from whoever held it at the start. Elimination is always checked first. There are
 no turn-limit or stalemate draws: the same staged stalemate-breaker as normal matches applies (`BREAKER_TURNS`).
+
+## v2 additions (historical scenarios, all optional and backward compatible)
+Used by the six battles in `scenarios/` (see `docs-dev/SCENARIOS.md`). Existing v1 files load unchanged.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `map.hexKm` | number | real km per hex; weapon reach in hexes = `weaponKm / hexKm` |
+| `map.turnDays` | number | days per turn; movement per turn = `kmPerDay * turnDays / hexKm` hexes. Absent = the normal 1-day turn |
+| `map.ownership` | string[] | rows the size of the terrain: `r` red, `b` blue, `.` neutral. Starting territory |
+| `map.regionGrid`, `map.regionNames` | string[], string[] | optional region layer: one character per tile indexing `regionNames` |
+| `map.datacenters[]` | `{name, at:[col,row] or t, owner, fw?, fwMax?, ids?, capital?}` | `at` may replace `t`; `fw/ids` set starting fortification |
+| `forces.*[]` | `{type, at:[col,row] or t, hp?, name?}` | `type` is any design in the starting library (`inf armor ifv spg mlrs drone` ...); `hp` is absolute hit points (6.5 = 65% for a 10-hp unit); ground units need unique tiles |
+| `credits` | `{red, blue}` | starting credits |
+| `reinforce` | `{red?:{perTurn, until?}, blue?:...}` | extra credits per turn up to turn `until` (off-map supply, sea-lift) |
+| `victory[]` | adds `{type:'hold_until', side, turn, tiles? or dc? or dcs?}` | `side` wins at the first turn >= `turn` on which it owns all listed tiles or datacenters. `hold_by_turn` also accepts `dcs` |
+| `hist` | object | era, year, date, location, commanders, sides, strength, casualties, outcome, blurb, translation[], sources[]. A scenario with `hist` is eligible for the show rotation (`listScenarios()`) |
+| `weakerSide`, `historicalWinner` | `red` or `blue` | used by the balance report |
+
+Victory checks use **tile** ownership, so a datacenter's tile must carry its owner's colour in `map.ownership` (the generator `tools/scenario-geo.js` does this).
+`swapSides(sc)` returns the same scenario with the colours exchanged (forces, ownership, datacenter owners, victory and objective sides, credits, reinforce, labels).
+Rotation: `SCENARIO_ROTATION=all|a,b,c` with `scenarioForMatch(env, matchIndex)`; see `docs-dev/SCENARIO-SHOW-INTEGRATION.md`.

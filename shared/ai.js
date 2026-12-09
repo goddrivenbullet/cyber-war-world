@@ -114,7 +114,7 @@ function planOrders(st, map, side, doc, macro) {
   const hk = R.hexKmOf(map);
   for (const u of units) {
     const S = R.spec(st, u); if (S.cyber) continue;
-    const move = S.orbital ? 0 : Math.floor(S.kmPerDay / hk);
+    const move = S.orbital ? 0 : Math.floor((S.kmPerDay * R.turnDaysOf(map)) / hk);
     const range = S.air ? 1 + Math.floor(S.weaponKm / hk) : S.orbital ? Math.floor(Math.min(S.sensorKm, 2500) / hk) : Math.floor(S.weaponKm / hk);
     if (S.ground) { // ground artillery: add a strike to its existing order when something is in range
       if (range >= 1 && S.atk > 0) { const e = enemiesNear(u.t, range).sort((a, b) => a.hp - b.hp || a.id - b.id)[0]; const mv = orders.moves.find((m) => m.id === u.id); if (e && mv && dist(map.W, u.t, e.t) > 1) { mv.strike = e.t; mv.to = u.t; } }
