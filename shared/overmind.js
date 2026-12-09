@@ -72,10 +72,18 @@ class OvermindCommander {
     const c = this.counters[cls]; if (!c || !Object.keys(c).length) return;
     this.mix = blend(this.g.plan.mix, c, this.g.adapt);
   }
-  decide(view, map) {
+  decide(view, map, hint) {
     this.adapt(view);
     const doctrine = { name: 'overmind', ...this.g.doc, mix: { ...this.g.doc.mix } };
-    const r = AI.decide(view, map, { doctrine, depth: this.g.depth, strategy: this.plan(view) });
+    const r = AI.decide(view, map, { doctrine, depth: this.g.depth, strategy: this.plan(view), hint: hint || null });
+    if (r.macro) { r.macro.overmind = this.g.name; if (this.seenClass) r.macro.enemyPlan = this.seenClass; }
+    return r;
+  }
+  // Same decision with the parallel, time-budgeted look-ahead (search = { pool, deadline, maxDepth, maxWidth }); the genome's own depth is the floor.
+  async decideAsync(view, map, search, hint) {
+    this.adapt(view);
+    const doctrine = { name: 'overmind', ...this.g.doc, mix: { ...this.g.doc.mix } };
+    const r = await AI.decideAsync(view, map, { doctrine, depth: this.g.depth, strategy: this.plan(view), hint: hint || null, search });
     if (r.macro) { r.macro.overmind = this.g.name; if (this.seenClass) r.macro.enemyPlan = this.seenClass; }
     return r;
   }

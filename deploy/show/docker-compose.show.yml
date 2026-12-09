@@ -1,0 +1,11 @@
+# Desktop override for the live "Windows vs macOS" show. Only the spectator viewer changes: it reads the Mac Mini engine's feed over the tailnet.
+# The arena containers (engine, ai-red, ai-blue, llm-gw, beta) are NOT touched by this file and get no new network routes.
+#   up:   docker compose -f docker-compose.yml -f deploy/show/docker-compose.show.yml up -d --no-deps --force-recreate viewer
+#   back: docker compose -f docker-compose.yml up -d --no-deps --force-recreate viewer      (plain file, no override)
+services:
+  viewer:
+    environment:
+      ENGINE_URL: "http://100.113.171.80:8080"   # Mac Mini engine, Tailscale address only; this desktop (100.84.223.32) is on its ALLOW_IPS list (it is also the Desktop commander); the viewer only proxies read-only paths
+      SCORE_FROM_ENGINE: "1"                      # scoreboard + replay list come from the Mac engine, counted per commander (Windows / macOS)
+      SHOW_TITLE: "KING OF THE HILL · Windows vs macOS vs Desktop · live"
+      ENGINE_SPECTATOR: "1"                      # marks every request this viewer forwards to the Mac engine as read-only (engine must be the version that honours X-CW-Spectator)

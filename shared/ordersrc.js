@@ -23,6 +23,9 @@ class OrderSources {
       try { this.replay = JSON.parse(fs.readFileSync(opts.replayFile || process.env.REPLAY_ORDERS_FILE, 'utf8')).ordersByTurn || null; } catch (e) { this.replay = null; }
     }
     this.log = [];
+    // Set by the engine for the parallel, time-budgeted Overmind: searchProvider(side) -> { pool, deadline, ... } | null,
+    // advisorFor(side, matchId) -> StrategyAdvisor | null (optional local-LLM strategic hints). lastInfo[side] = what the search reached.
+    this.searchProvider = null; this.advisorFor = null; this.lastInfo = {};
   }
   // Called by the HTTP/WS handler when a submission arrives. Returns { ok, errors }.
   submit(side, raw, st, map, matchId) {
@@ -38,8 +41,13 @@ class OrderSources {
     if (src === 'overmind') {
       if (!this.overmind) { const OM = require('./overmind'); const c = OM.loadChampion(); this.overmind = {}; this.overmindCfg = c; this._OM = OM; }
       if (!this.overmind[side] || this.overmind[side].matchId !== matchId) this.overmind[side] = { matchId, c: new this._OM.OvermindCommander({ ...this.overmindCfg, unbound: false }) };
-      const R = require('./rules');
-      return { orders: validateOrders(this.overmind[side].c.decide(R.sideView(st, map, side), map).orders, st, map, side).orders, from: 'overmind' };
+      const R = require('./rules'), view = R.sideView(st, map, side);
+      let hint = null; const adv = this.advisorFor && this.advisorFor(side, matchId);
+      if (adv) { adv.maybeAsk(view, map, { doctrine: 'overmind' }); hint = adv.hint; }
+      const search = this.searchProvider && this.searchProvider(side);
+      const r = search ? await this.overmind[side].c.decideAsync(view, map, search, hint) : this.overmind[side].c.decide(view, map, hint);
+      this.lastInfo[side] = { search: r.search || null, llm: adv ? { calls: adv.stats.calls, ok: adv.stats.ok, hint: !!adv.hint } : null };
+      return { orders: validateOrders(r.orders, st, map, side).orders, from: 'overmind' };
     }
     if (src === 'replay') {
       const rec = this.replay && this.replay[st.turn] && this.replay[st.turn][side];

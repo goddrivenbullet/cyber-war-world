@@ -244,14 +244,15 @@ function greedyMacro(st, map, side, doc) {
 }
 
 // Main entry: view = rules.sideView(...) (fogged). Returns orders.
-function decide(view, map, cfg = {}) {
+// prep(): everything decide() does before the look-ahead (hint capping, war plan, build-phase shortcut). Shared by the serial and the parallel search.
+function prep(view, map, cfg) {
   prepareMap(map);
   const side = view.side, doc = cfg.doctrine || 'balanced';
   const depth = cfg.depth ?? 2, width = cfg.width ?? 3;
   // Optional LLM strategy hint (shared/llm.js): { doctrine, cyberBias, weight, targetDc }.
   // The lookahead planner still scores every macro; the hint only adds bonuses, so a bad
   // suggestion can be out-voted ("the planner validates it").
-  // The LLM may only re-weight WITHIN this side's own doctrine: its `doctrine` field is ignored,
+  // The LLM may only re-weight WITHIN this side's own doctrine: its doctrine field is ignored,
   // weight is capped, and cyber/disrupt biases are honoured only if the doctrine allows them.
   const D0 = getD(doc, cfg.memory);
   let hint = cfg.hint && typeof cfg.hint === 'object' ? { ...cfg.hint } : null;
@@ -267,19 +268,24 @@ function decide(view, map, cfg = {}) {
     strat = normalizeStrategy(cfg.strategy, belief.lib[side]) || pickStrategy(view.seed, side);
     if (view.wall) { // build phase: construct our half, no look-ahead needed (nothing can touch us yet)
       const orders = planBuildPhase(belief, map, side, strat);
-      return { orders, macro: { phase: 'build', strategy: strat.name }, score: 0, doctrine: D0.name, hinted: false };
+      return { early: { orders, macro: { phase: 'build', strategy: strat.name }, score: 0, doctrine: D0.name, hinted: false } };
     }
   }
   // Stalemate-breaker forced engagement: identical for every doctrine (all-out offence, no upgrades).
   let D1 = D0;
   if (view.breaker && view.breaker.level >= R.RULES.breaker.forceLevel) D1 = { ...D0, offense: 0.95, upgrades: 0 };
-  const res = decideCore(belief, map, side, D1, depth, width, hint, cfg.opponentModel || 'balanced', { designHint: cfg.designHint || null, memDesigns: (cfg.memory && cfg.memory.designs) || [], ...(strat ? { strat } : {}) });
-  if (strat && res.macro) res.macro.strategy = strat.name;
-  res.doctrine = D0.name; res.hinted = !!hint;
+  return { belief, side, D0, D1, hint, strat, depth, width, oppDoc: cfg.opponentModel || 'balanced',
+    eng: { designHint: cfg.designHint || null, memDesigns: (cfg.memory && cfg.memory.designs) || [], ...(strat ? { strat } : {}) } };
+}
+function decide(view, map, cfg = {}) {
+  const p = prep(view, map, cfg); if (p.early) return p.early;
+  const res = decideCore(p.belief, map, p.side, p.D1, p.depth, p.width, p.hint, p.oppDoc, p.eng);
+  if (p.strat && res.macro) res.macro.strategy = p.strat.name;
+  res.doctrine = p.D0.name; res.hinted = !!p.hint;
   return res;
 }
-
-function decideCore(belief, map, side, doc, depth, width, hint, oppDoc, eng = {}) {
+// Candidate macro plans for one look-ahead rung (ground focus x cyber target, plus disrupt options).
+function macroList(belief, map, side, doc, width, hint) {
   const ranks = rankTargets(belief, map, side);
   const macros = [];
   const gs = ranks.ground.slice(0, width).map((x) => x.i); if (!gs.length) gs.push(undefined);
@@ -289,30 +295,101 @@ function decideCore(belief, map, side, doc, depth, width, hint, oppDoc, eng = {}
     if (getD(doc).disruptBias > 0.15 || !cs.length) macros.push({ focus: g, hack: null, cyber: 'disrupt' });
   }
   if (hint && hint.cyberBias === 'disrupt') for (const g of gs) if (!macros.some((m) => m.focus === g && m.cyber === 'disrupt')) macros.push({ focus: g, hack: null, cyber: 'disrupt' });
+  return { macros, ranks };
+}
+// Score one macro by simulating depth turns of both sides (the cost the parallel search spreads over worker threads).
+function scoreMacro(belief, map, side, doc, oppDoc, m, depth, hint, oppMacro) {
+  let sim = R.clone(belief); sim.maxTurns = belief.maxTurns; sim._sim = true; sim._quietCeiling = true;
+  let first = null;
+  for (let d = 0; d < depth && !sim.winner; d++) {
+    const mine = planOrders(sim, map, side, doc, m);
+    if (!first) first = mine;
+    // oppMacro (optional): a specific opponent reply to test against instead of the opponent's single greedy plan (robust "reply" search)
+    const theirs = planOrders(sim, map, R.OTHER[side], oppDoc, oppMacro || greedyMacro(sim, map, R.OTHER[side], oppDoc));
+    R.resolveTurn(sim, map, { [side]: mine, [R.OTHER[side]]: theirs });
+  }
+  const v = evaluate(sim, map, side, doc) + (m.cyber === 'disrupt' ? getD(doc).disruptBias * 3 : 0);
+  let hv = 0;
+  if (hint) {
+    const w = Math.max(0, Math.min(3, hint.weight ?? 1));
+    if (hint.targetDc != null && m.focus === hint.targetDc) hv += 6 * w;
+    if (hint.targetDc != null && m.hack === hint.targetDc) hv += 4 * w;
+    if (hint.cyberBias && hint.cyberBias !== 'auto') hv += (m.cyber === 'disrupt') === (hint.cyberBias === 'disrupt') ? 3 * w : 0;
+  }
+  return { v, hv, first };
+}
+function decideCore(belief, map, side, doc, depth, width, hint, oppDoc, eng = {}) {
+  const { macros, ranks } = macroList(belief, map, side, doc, width, hint);
   if (depth <= 0 || macros.length === 1) return { orders: planOrders(belief, map, side, doc, { ...macros[0], ranks, ...eng }), macro: macros[0], score: 0 };
   let best = null;
   for (const m of macros) {
-    let sim = R.clone(belief); sim.maxTurns = belief.maxTurns; sim._sim = true; sim._quietCeiling = true;
-    let first = null;
-    for (let d = 0; d < depth && !sim.winner; d++) {
-      const mine = planOrders(sim, map, side, doc, m);
-      if (!first) first = mine;
-      const theirs = planOrders(sim, map, R.OTHER[side], oppDoc, greedyMacro(sim, map, R.OTHER[side], oppDoc));
-      R.resolveTurn(sim, map, { [side]: mine, [R.OTHER[side]]: theirs });
-    }
-    const v = evaluate(sim, map, side, doc) + (m.cyber === 'disrupt' ? getD(doc).disruptBias * 3 : 0);
-    let hv = 0;
-    if (hint) {
-      const w = Math.max(0, Math.min(3, hint.weight ?? 1));
-      if (hint.targetDc != null && m.focus === hint.targetDc) hv += 6 * w;
-      if (hint.targetDc != null && m.hack === hint.targetDc) hv += 4 * w;
-      if (hint.cyberBias && hint.cyberBias !== 'auto') hv += (m.cyber === 'disrupt') === (hint.cyberBias === 'disrupt') ? 3 * w : 0;
-    }
+    const { v, hv, first } = scoreMacro(belief, map, side, doc, oppDoc, m, depth, hint);
     if (!best || v + hv > best.score) best = { orders: first, macro: m, score: v + hv, hintBonus: hv };
   }
   best.orders = planOrders(belief, map, side, doc, { ...best.macro, ranks, ...eng });
   delete best.macro.ranks; delete best.macro.strat;
   return best;
+}
+// PARALLEL, TIME-BUDGETED SEARCH (same scoring as decideCore, so deeper/wider search is the only difference).
+// cfg.search = { pool: SimPool, deadline: epoch-ms by which orders must be ready, maxDepth, maxWidth, reserveMs }.
+// Iterative deepening: complete the baseline rung (cfg.depth x cfg.width) first, then keep adding depth/width rungs while the
+// projected finish still fits the deadline; the last COMPLETED rung decides. res.search reports what was reached.
+async function decideAsync(view, map, cfg = {}) {
+  const S = cfg.search;
+  const p = prep(view, map, cfg); if (p.early) return p.early;
+  if (!S || !S.pool) { const r = decideCore(p.belief, map, p.side, p.D1, p.depth, p.width, p.hint, p.oppDoc, p.eng); if (p.strat && r.macro) r.macro.strategy = p.strat.name; r.doctrine = p.D0.name; r.hinted = !!p.hint; return r; }
+  const t0 = Date.now(), reserve = S.reserveMs ?? 120, maxD = S.maxDepth ?? p.depth, maxW = S.maxWidth ?? 8;
+  // Rungs WIDEN the search at the base depth first (A/B on real Warfront rules: depth 2 x width 6 beat 2 x 3 by 22-10, while depth 3-4 LOST to depth 2),
+  // and only go deeper if the caller explicitly raises maxDepth above the base depth.
+  const rungs = []; for (const w of [p.width, 4, 5, 6, 8, 10, 12, 16, 24]) if (w >= p.width && w <= maxW && !rungs.some((r) => r[1] === w)) rungs.push([p.depth, w]);
+  for (let d = p.depth + 1; d <= maxD; d++) rungs.push([d, Math.min(maxW, 6)]);
+  S.pool.beginTurn({ belief: p.belief, side: p.side, doc: p.D1, oppDoc: p.oppDoc, hint: p.hint });
+  let best = null, ranks = null, reached = { depth: 0, width: 0, macros: 0 }, tasks = 0, lastMs = 0, lastN = 0, lastOut = null;
+  for (const [d, w] of rungs) {
+    const L = macroList(p.belief, map, p.side, p.D1, w, p.hint);
+    if (reached.depth) { // would this rung still finish before the deadline? (cost grows about linearly with depth and macro count)
+      const proj = lastMs * (d / reached.depth) * (L.macros.length / Math.max(1, lastN)) * 1.15;
+      if (Date.now() + proj + reserve > S.deadline) break;
+    }
+    const t1 = Date.now();
+    const out = L.macros.length === 1 ? null : await S.pool.scoreAll(L.macros, d, S.deadline - reserve);
+    if (L.macros.length === 1) { best = { macro: L.macros[0], score: 0, first: null }; ranks = L.ranks; reached = { depth: 0, width: w, macros: 1 }; break; }
+    if (!out) break; // ran out of time mid-rung: keep the last completed rung
+    tasks += L.macros.length; lastMs = Date.now() - t1; lastN = L.macros.length; ranks = L.ranks; lastOut = out;
+    let b = null; out.forEach((r, i) => { const s = r.v + r.hv; if (!b || s > b.score) b = { macro: L.macros[i], score: s, hintBonus: r.hv }; });
+    best = b; reached = { depth: d, width: w, macros: L.macros.length };
+  }
+  // REPLY ROUNDS (SEARCH_REPLIES, default 1 = off): once the width ladder is done, spend whatever is left of the time budget
+  // re-scoring the SAME candidate plans against other plausible opponent replies (the opponent's 2nd, 3rd ... ranked plan) and average the results.
+  // Depth stays at the base depth (A/B: deeper lost). More replies = more of the machine's spare compute turned into a less one-sided evaluation.
+  let replies = 1;
+  if (best && S.pool && (S.replies || 1) > 1 && reached.depth) {
+    const mine = macroList(p.belief, map, p.side, p.D1, reached.width, p.hint).macros;
+    const foe = R.OTHER[p.side];
+    const oppAll = macroList(p.belief, map, foe, p.oppDoc, 6, null).macros;
+    const opps = [null, ...oppAll.slice(1, S.replies)]; // reply 0 = the greedy opponent already used above
+    const sum = new Array(mine.length).fill(0), cnt = new Array(mine.length).fill(0);
+    // seed with the greedy-reply scores of the last completed rung (same candidate list)
+    const base = lastOut; if (base && base.length === mine.length) base.forEach((r, i) => { sum[i] += r.v + r.hv; cnt[i]++; });
+    let perRound = lastMs * 1.2;
+    for (let k = 1; k < opps.length && cnt[0] > 0; k++) {
+      if (Date.now() + perRound + reserve > S.deadline) break;
+      const t1 = Date.now();
+      const out = await S.pool.scoreAll(mine, reached.depth, S.deadline - reserve, opps[k]);
+      if (!out) break;
+      out.forEach((r, i) => { sum[i] += r.v + r.hv; cnt[i]++; });
+      perRound = Math.max(perRound * 0.5, (Date.now() - t1) * 1.2); replies++; tasks += mine.length;
+    }
+    if (replies > 1) { let bi = 0; for (let i = 1; i < sum.length; i++) if (sum[i] / cnt[i] > sum[bi] / cnt[bi]) bi = i; best = { macro: mine[bi], score: sum[bi] / cnt[bi], hintBonus: 0 }; }
+  }
+  if (!best) { const r = decideCore(p.belief, map, p.side, p.D1, Math.min(1, p.depth), 2, p.hint, p.oppDoc, p.eng); r.search = { depth: 1, width: 2, macros: 0, ms: Date.now() - t0, tasks, fallback: true, workers: S.pool.size }; r.doctrine = p.D0.name; r.hinted = !!p.hint; if (p.strat && r.macro) r.macro.strategy = p.strat.name; return r; }
+  const res = { macro: best.macro, score: best.score, hintBonus: best.hintBonus };
+  res.orders = planOrders(p.belief, map, p.side, p.D1, { ...best.macro, ranks: ranks || macroList(p.belief, map, p.side, p.D1, p.width, p.hint).ranks, ...p.eng });
+  delete res.macro.ranks; delete res.macro.strat;
+  if (p.strat && res.macro) res.macro.strategy = p.strat.name;
+  res.doctrine = p.D0.name; res.hinted = !!p.hint;
+  res.search = { ...reached, replies, ms: Date.now() - t0, tasks, workers: S.pool.size };
+  return res;
 }
 
 // ======================= WARFRONT: war plans, build phase, production =======================
@@ -478,4 +555,4 @@ function stagingSlot(st, map, side, want, u, claimed) {
   return -1;
 }
 
-module.exports = { STRATEGIES, normalizeStrategy, pickStrategy, planBuildPhase, wfProduce, DOCTRINES, decide, planOrders, evaluate, rankTargets, planResearch, SEED_DESIGNS };
+module.exports = { scoreMacro, macroList, STRATEGIES, normalizeStrategy, pickStrategy, planBuildPhase, wfProduce, DOCTRINES, decide, decideAsync, scoreMacro, planOrders, evaluate, rankTargets, planResearch, SEED_DESIGNS };

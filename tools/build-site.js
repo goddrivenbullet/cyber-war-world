@@ -6,7 +6,7 @@
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const ROOT = path.join(__dirname, '..'), OUT = path.resolve(ROOT, process.env.SITE_OUT || 'site-out'), PUB = path.join(ROOT, 'viewer/public');
 const ASSETS_ONLY = process.argv.includes('--assets-only');
-const SITE_VERSION = process.env.SITE_VERSION || '8';
+const SITE_VERSION = process.env.SITE_VERSION || '9';
 fs.mkdirSync(OUT, { recursive: true });
 if (!ASSETS_ONLY) {
   fs.rmSync(path.join(OUT, 'matches'), { recursive: true, force: true });
@@ -31,7 +31,7 @@ for (const f of files) {
   const name = path.basename(f);
   fs.copyFileSync(f, path.join(OUT, 'matches', name));
   const gz = zlib.gzipSync(fs.readFileSync(f)).length;
-  matches.push({ file: 'matches/' + name, title: `${r.meta.kind}${r.meta.size} · seed ${r.meta.seed} · ${r.meta.red} vs ${r.meta.blue} → ${String(r.meta.winner).toUpperCase()} (T${r.meta.turns})`,
+  matches.push({ file: 'matches/' + name, title: r.meta.names ? `${r.meta.kind}${r.meta.size} · seed ${r.meta.seed} · ${r.meta.names.red} (red) vs ${r.meta.names.blue} (blue) → ${r.meta.names[r.meta.winner] || String(r.meta.winner).toUpperCase()} wins (T${r.meta.turns})` : `${r.meta.kind}${r.meta.size} · seed ${r.meta.seed} · ${r.meta.red} vs ${r.meta.blue} → ${String(r.meta.winner).toUpperCase()} (T${r.meta.turns})`,
     seed: r.meta.seed, red: r.meta.red, blue: r.meta.blue, winner: r.meta.winner, turns: r.meta.turns, bytes: fs.statSync(f).size, gzipBytes: gz });
 }
 const feeds = [];

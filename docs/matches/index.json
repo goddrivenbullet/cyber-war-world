@@ -2,7 +2,7 @@
   "matches": [
     {
       "file": "matches/1v1-laptop-vs-mac-seed4101.json",
-      "title": "1v1 game 1 · warfront50 · seed 4101 · Laptop AI (red) vs Mac Overmind (blue) → BLUE (T48) · Overmind wins",
+      "title": "1v1 game 1 · warfront50 · seed 4101 · Windows (red) vs macOS (blue) → BLUE (T48) · macOS wins",
       "seed": 4101,
       "red": "cyber",
       "blue": "overmind",
@@ -13,7 +13,7 @@
     },
     {
       "file": "matches/1v1-laptop-vs-mac-seed4102.json",
-      "title": "1v1 game 2 · warfront50 · seed 4102 · Laptop AI (blue) vs Mac Overmind (red) → RED (T71) · Overmind wins",
+      "title": "1v1 game 2 · warfront50 · seed 4102 · Windows (blue) vs macOS (red) → RED (T71) · macOS wins",
       "seed": 4102,
       "red": "overmind",
       "blue": "cyber",
@@ -24,7 +24,7 @@
     },
     {
       "file": "matches/1v1-laptop-vs-mac-seed4103.json",
-      "title": "1v1 game 3 · warfront50 · seed 4103 · Laptop AI (red) vs Mac Overmind (blue) → BLUE (T56) · Overmind wins",
+      "title": "1v1 game 3 · warfront50 · seed 4103 · Windows (red) vs macOS (blue) → BLUE (T56) · macOS wins",
       "seed": 4103,
       "red": "cyber",
       "blue": "overmind",

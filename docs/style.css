@@ -31,6 +31,9 @@ footer{display:flex;gap:8px;align-items:center;padding:8px 14px;background:var(-
 .series-name{font-size:10px;letter-spacing:.14em;font-weight:800;color:var(--dim)}.series-name small{font-weight:600;letter-spacing:.04em;opacity:.8}
 .series-col b{font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}
 .series-col.red .series-name,.series-col.red b{color:var(--red)}.series-col.blue .series-name,.series-col.blue b{color:var(--blue)}.series-col.mid b{color:var(--gold)}
+.series-col.duel1{background:linear-gradient(180deg,rgba(61,165,255,.18),rgba(61,165,255,.04));border-right:1px solid var(--line)}
+.series-col.duel2{background:linear-gradient(180deg,rgba(220,228,238,.16),rgba(220,228,238,.04));border-left:1px solid var(--line)}
+.series-col.duel1 .series-name,.series-col.duel1 b{color:#3DA5FF}.series-col.duel2 .series-name,.series-col.duel2 b{color:#DCE4EE}
 .series-sub{font-size:10px;color:var(--dim)}
 .series b.bump{animation:bump .9s ease-out}@keyframes bump{0%{transform:scale(1.45);text-shadow:0 0 12px currentColor}100%{transform:scale(1)}}
 @media (max-width:820px){header{flex-wrap:wrap;gap:8px}.series{order:3;flex-basis:100%;margin:0}.series-col{flex:1;min-width:0;padding:3px 8px}.series-col b{font-size:22px}.src{margin-left:auto}.src select{max-width:46vw}}
@@ -77,3 +80,15 @@ h3 small{letter-spacing:0;font-weight:400;margin-left:6px}
   .tip{width:min(300px,calc(100% - 12px));max-height:calc(100% - 12px)}.hint{display:none}.zoomctl button{width:42px;height:42px}
   footer{flex-wrap:wrap;padding:6px 10px max(6px,env(safe-area-inset-bottom));gap:6px}footer button{padding:6px 9px}#scrub{min-width:80px}
 }
+
+/* live compute readout */
+.compute{margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#0C2236;font-size:11px;line-height:1.5}
+.compute .crow b{display:block;font-size:10px;letter-spacing:.1em}.compute .crow span{color:var(--dim)}
+.compute .crow.red b{color:var(--red)}.compute .crow.blue b{color:var(--blue)}
+
+/* king-of-the-hill panel + third scoreboard column */
+.series-col.duel3{background:linear-gradient(180deg,rgba(255,200,61,.16),rgba(255,200,61,.04));border-left:1px solid var(--line)}
+.series-col.duel3 .series-name,.series-col.duel3 b{color:#FFC83D}
+.showbox{margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#0C2236;font-size:11px;line-height:1.5}
+.showbox .shead{font-size:10px;letter-spacing:.12em;font-weight:800;color:var(--gold)}
+.showbox .sfight{font-size:15px;font-weight:900;margin:2px 0}.showbox .sline,.showbox .shist{color:var(--dim)}

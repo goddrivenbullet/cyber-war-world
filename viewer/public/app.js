@@ -325,6 +325,41 @@
     while (pending.length) { const m = pending[0]; if (m.type === 'hello' && n > 0) break; pending.shift(); applyMsg(m); n++; }
     updateLive();
   }
+  // ---- per-machine compute readout (live show only; textContent only, numbers come from the engine) ----
+  function renderCompute(c) {
+    const box = $('compute'); if (!box || !c || typeof c !== 'object') return;
+    const rows = ['red', 'blue'].map((s) => Object.assign({ side: s }, c[s])).filter((r) => r && r.name).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    if (!rows.length) return; box.classList.remove('hidden');
+    while (box.children.length < rows.length) { const d = document.createElement('div'), n = document.createElement('b'), v = document.createElement('span'); d.className = 'crow'; d.appendChild(n); d.appendChild(v); box.appendChild(d); }
+    const pct = (x) => (x == null ? '–' : x + '%');
+    rows.forEach((r, i) => {
+      const d = box.children[i]; d.className = 'crow ' + (r.side === 'red' ? 'red' : 'blue');
+      d.children[0].textContent = String(r.name).slice(0, 12) + ' ' + (r.side === 'red' ? 'RED' : 'BLUE');
+      const parts = ['CPU ' + pct(r.cpu), 'GPU ' + pct(r.gpu), 'RAM ' + pct(r.ram)];
+      if (r.depth) parts.push('search depth ' + r.depth + ' × width ' + (r.width || '–') + (r.workers ? ' on ' + r.workers + ' threads' : '') + (r.replies > 1 ? ' × ' + r.replies + ' replies' : ''));
+      if (r.ms != null) parts.push(r.ms + (r.budget ? '/' + r.budget : '') + ' ms');
+      if (r.model) parts.push(String(r.model) + (r.llm ? ' ' + r.llm : ''));
+      if (r.lateTurns) parts.push(r.lateTurns + ' late turn' + (r.lateTurns === 1 ? '' : 's'));
+      d.children[1].textContent = parts.join(' · ');
+    });
+  }
+  // ---- king-of-the-hill panel (round, champion vs challenger, series, bracket history). Every string goes in via textContent. ----
+  function renderShow(sh) {
+    const box = $('show'); if (!box || !sh || typeof sh !== 'object' || sh.format !== 'koth') return;
+    const T = (x, n) => String(x == null ? '' : x).slice(0, n || 24), num = (x) => (Number.isFinite(+x) ? +x : 0);
+    box.classList.remove('hidden'); while (box.firstChild) box.removeChild(box.firstChild);
+    const line = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; box.appendChild(d); return d; };
+    const pair = Array.isArray(sh.pair) ? sh.pair : null, ser = sh.series || {};
+    line('shead', 'KING OF THE HILL · ROUND ' + num(sh.round) + (pair ? ' · GAME ' + num(sh.game) + ' · first to ' + num(sh.winsToTake) + ' wins' : ''));
+    if (pair) {
+      line('sfight', T(pair[0]) + '  ' + num(ser[pair[0]]) + ' – ' + num(ser[pair[1]]) + '  ' + T(pair[1]));
+      line('sline', (sh.champion ? 'Defending champion: ' + T(sh.champion) : 'Opening round: winner becomes champion') + (sh.fighters ? ' · sitting out: ' + (sh.fighters.filter((f) => !pair.includes(f)).map((f) => T(f)).join(', ') || 'nobody') : ''));
+    } else {
+      line('sfight', 'Waiting for a challenger…');
+      line('sline', 'Champion: ' + (sh.champion ? T(sh.champion) : 'none yet') + ' · online: ' + (sh.fighters || []).filter((f) => sh.online && sh.online[f]).map((f) => T(f)).join(', '));
+    }
+    (Array.isArray(sh.history) ? sh.history.slice(-5) : []).forEach((h) => line('shist', 'R' + num(h.round) + ' · ' + T(h.a) + ' ' + T(h.score, 28) + ' ' + T(h.b) + (h.winner ? ' → ' + T(h.winner) : '')));
+  }
   function connectLive() {
     closeLive();
     const url = CFG.engineWs || ('ws://' + location.hostname + ':' + (CFG.enginePort || 8080) + '/ws');
@@ -332,6 +367,9 @@
     ws.onmessage = (m) => {
       let msg; try { msg = JSON.parse(m.data); } catch (e) { return; }
       if (!msg || typeof msg.type !== 'string') return;
+      if (msg.type === 'compute') { renderCompute(msg.compute); return; }
+      if (msg.type === 'show') { renderShow(msg.show); return; }
+      if (msg.type === 'hello' && msg.meta && msg.meta.show) renderShow(msg.meta.show);
       const behind = rep && rep.live && !(fi >= rep.frames.length - 1 && anim >= 1);
       const newMatch = msg.type === 'hello' && rep && rep.live && !sameMatch(rep.meta, msg.meta);
       if (pending.length || (newMatch && (behind || !rep.ended))) {
@@ -353,10 +391,23 @@
     try {
       const res = await fetch('/api/score', { cache: 'no-store' }); if (!res.ok) return;
       const s = await res.json();
-      setSeries('seriesRed', s.redWins); setSeries('seriesBlue', s.blueWins); setSeries('seriesMatches', s.matches);
+      if (s.duel && s.duel.length >= 2 && s.byName) { // two-machine show: the scoreboard counts commanders by name, not by colour (colours swap every match)
+        const cols = document.querySelectorAll('#series .series-col');
+        cols[0].className = 'series-col duel1'; cols[2].className = 'series-col duel2';
+        $('seriesRedName').textContent = s.duel[0].toUpperCase(); $('seriesBlueName').textContent = s.duel[1].toUpperCase();
+        $('series').title = 'Wins by commander across every finished match (colours swap each game)';
+        setSeries('seriesRed', s.byName[s.duel[0]] || 0); setSeries('seriesBlue', s.byName[s.duel[1]] || 0);
+        s.duel.slice(2, 5).forEach((n, i) => { // a third (or more) fighter gets its own column
+          const id = 'seriesX' + i; let b = $(id);
+          if (!b) { const col = document.createElement('div'), nm = document.createElement('span'), v = document.createElement('b'), sub = document.createElement('span'); col.className = 'series-col duel3'; nm.className = 'series-name'; nm.id = id + 'Name'; v.id = id; sub.className = 'series-sub'; sub.textContent = 'wins'; col.appendChild(nm); col.appendChild(v); col.appendChild(sub); $('series').appendChild(col); b = v; }
+          $(id + 'Name').textContent = String(n).slice(0, 14).toUpperCase(); setSeries(id, s.byName[n] || 0);
+        });
+      } else setSeries('seriesRed', s.redWins), setSeries('seriesBlue', s.blueWins);
+      setSeries('seriesMatches', s.matches);
       if ($('seriesSub')) $('seriesSub').textContent = s.draws ? 'matches · ' + s.draws + ' draw' + (s.draws === 1 ? '' : 's') : 'matches';
     } catch (e) { /* viewer restarting: keep last numbers */ }
   }
+  if (CFG.title && $('subtitle')) $('subtitle').textContent = CFG.title;
   if (CFG.live) { setInterval(refreshScore, 5000); refreshScore(); }
   (async function boot() {
     const q = new URLSearchParams(location.search);
