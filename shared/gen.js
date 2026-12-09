@@ -47,6 +47,7 @@ function generateMap(opts = {}) {
     m.homeRegions = { red: m.homeRegions.blue, blue: m.homeRegions.red }; m.swapped = true;
     return m;
   }
+  if (kind === 'warfront') return genWarfront(size, seed);
   if (kind !== 'fractal' && kind !== 'planet') return genUS(size, seed);
   const clampN = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : d);
   // Tunable fractal parameters (AI map builders pick these; all clamped, defaults reproduce the original maps).
@@ -195,6 +196,55 @@ function genFractal(W, seed, opts) {
   const homeRegions = { red: [...new Set(dcs.filter((d) => d.home === 'red').map((d) => region[d.t]))], blue: [...new Set(dcs.filter((d) => d.home === 'blue').map((d) => region[d.t]))] };
   homeRegions.blue = homeRegions.blue.filter((r) => !homeRegions.red.includes(r));
   return finish({ kind: 'fractal', W, H, seed, terrain, region, regionNames, dcs, homeRegions, wheel });
+}
+
+// WARFRONT: a W x W all-land battlefield split down the middle. Columns q0..q1 (the two centre columns) are the
+// dividing wall / no-man's-land: impassable while the wall is up (build phase, see rules.js). RED holds the
+// west half, BLUE the east half. Terrain is 180-degree point-symmetric (tile (q,r) <-> (W-1-q, H-1-r)), which is an
+// exact symmetry of the odd-r hex grid when H is even, so neither side gets the better ground. The seed changes the
+// terrain every match; the commanders place their own datacenters and war factories during the build phase.
+function genWarfront(W, seed) {
+  W = Math.max(20, Math.min(120, W | 0)); if (W % 2) W++;
+  const H = W, N = W * H, q0 = W / 2 - 1, q1 = W / 2;
+  const rng = zetaRng(seed, 7);
+  const noise = zetaNoise(seed, 40), rough = zetaNoise(seed + 9973, 40);
+  const roughness = 0.6 + rng() * 0.9, scale = 3 + rng() * 4, forest = 0.05 + rng() * 0.2;
+  const terrain = new Array(N), mirror = (t) => N - 1 - t; // (q,r) -> (W-1-q, H-1-r)
+  for (let t = 0; t < N; t++) {
+    const m = mirror(t); if (m < t) { terrain[t] = terrain[m]; continue; }
+    const q = t % W, r = (t / W) | 0;
+    if (q >= q0 && q <= q1) { terrain[t] = 'p'; continue; } // open no-man's-land
+    const h = noise((q / W) * scale, (r / H) * scale) * roughness, k = rough((q / W) * scale * 2, (r / H) * scale * 2);
+    terrain[t] = h > 0.42 ? 'm' : h > forest ? 'f' : k < -0.45 ? 'd' : 'p';
+  }
+  // Sectors: 5x5 blocks per half; the wall columns are their own strips (owned by nobody at the start).
+  const B = 5, region = new Array(N), regionNames = [], idOf = new Map();
+  const homeRegions = { red: [], blue: [] };
+  for (let t = 0; t < N; t++) {
+    const q = t % W, r = (t / W) | 0;
+    const side = q < q0 ? 'red' : q > q1 ? 'blue' : 'wall';
+    const key = side === 'wall' ? 'w' + Math.floor(r / B) : side + Math.floor((side === 'red' ? q : W - 1 - q) / B) + '_' + Math.floor((side === 'red' ? r : H - 1 - r) / B);
+    if (!idOf.has(key)) {
+      idOf.set(key, regionNames.length);
+      regionNames.push(side === 'wall' ? "No-man's-land " + (Math.floor(r / B) + 1) : (side === 'red' ? 'Red' : 'Blue') + ' sector ' + key.slice(side.length));
+      if (side !== 'wall') homeRegions[side].push(idOf.get(key));
+    }
+    region[t] = idOf.get(key);
+  }
+  const at = (q, r) => r * W + q;
+  const hq = at(Math.round(W * 0.1), H / 2 - 1);
+  const relay = at(q0, Math.round(H * 0.24));
+  const dcs = [
+    { name: 'Red HQ', t: hq, home: 'red', capital: true },
+    { name: 'Blue HQ', t: mirror(hq), home: 'blue', capital: true },
+    { name: 'Relay North', t: relay, home: null },
+    { name: 'Relay South', t: mirror(relay), home: null },
+  ];
+  for (const d of dcs) terrain[d.t] = 'u';
+  const m = finish({ kind: 'warfront', W, H, seed, terrain, region, regionNames, dcs, homeRegions, wall: { q0, q1 } });
+  m.hexKm = 30; // 1,500 km front; artillery, rockets and missiles get real reach in hexes
+  m.params = { size: W, seed, roughness: +roughness.toFixed(2), scale: +scale.toFixed(2) };
+  return m;
 }
 
 function finish(m) {

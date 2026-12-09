@@ -14,9 +14,67 @@ function feeds() {
   }
   return out;
 }
+
+// ---- All-time RED vs BLUE scoreboard -------------------------------------------------------
+// Source of truth: finished replay files in <DATA>/replays/match-*.json (meta.winner). Each file is
+// read once (only its first 2 KB, where meta lives) and remembered in the persisted ledger
+// STANDINGS_PATH, so the tally survives restarts/rebuilds and keeps growing. The ledger is stored
+// outside /feeds (which is mounted read-only) in its own small writable bind mount.
+const REPLAYS = path.join(DATA, 'replays');
+const STANDINGS = process.env.STANDINGS_PATH || path.join(DATA, 'standings', 'standings.json');
+const ledger = { counted: {}, updatedAt: null }; // counted: { "<replay file>": "red" | "blue" | "draw" }
+try {
+  const j = JSON.parse(fs.readFileSync(STANDINGS, 'utf8'));
+  if (j && j.counted && typeof j.counted === 'object') { ledger.counted = j.counted; ledger.updatedAt = j.updatedAt || null; }
+} catch (e) { /* no ledger yet: rebuilt from replays below */ }
+function readHead(p, n = 2048) {
+  const fd = fs.openSync(p, 'r');
+  try { const b = Buffer.alloc(n); const k = fs.readSync(fd, b, 0, n, 0); return b.slice(0, k).toString('utf8'); } finally { fs.closeSync(fd); }
+}
+function winnerOf(file) {
+  const h = readHead(path.join(REPLAYS, file));
+  const meta = h.match(/"meta"\s*:\s*\{([^}]*)\}/); if (!meta) return null; // still being written / unreadable: retry next scan
+  const w = meta[1].match(/"winner"\s*:\s*"([^"]*)"/); if (!w) return null;
+  const v = w[1].toLowerCase(); return v === 'red' || v === 'blue' || v === 'draw' ? v : null;
+}
+function saveLedger() {
+  const s = summary();
+  const tmp = STANDINGS + '.tmp';
+  fs.mkdirSync(path.dirname(STANDINGS), { recursive: true });
+  fs.writeFileSync(tmp, JSON.stringify({ redWins: s.redWins, blueWins: s.blueWins, draws: s.draws, matches: s.matches, updatedAt: s.updatedAt, counted: ledger.counted }));
+  fs.renameSync(tmp, STANDINGS);
+}
+let lastPersistError = null;
+function scanReplays() {
+  let added = 0;
+  let names = []; try { names = fs.readdirSync(REPLAYS); } catch (e) { return; }
+  for (const f of names) {
+    if (!/^match-.*\.json$/.test(f) || ledger.counted[f]) continue;
+    let w = null; try { w = winnerOf(f); } catch (e) { w = null; }
+    if (!w) continue;
+    ledger.counted[f] = w; added++;
+  }
+  if (added) {
+    ledger.updatedAt = new Date().toISOString();
+    try { saveLedger(); lastPersistError = null; } catch (e) { if (lastPersistError !== e.code) console.error('standings persist failed:', e.code || e.message); lastPersistError = e.code || e.message; }
+  }
+}
+function summary() {
+  let red = 0, blue = 0, draws = 0;
+  for (const w of Object.values(ledger.counted)) { if (w === 'red') red++; else if (w === 'blue') blue++; else if (w === 'draw') draws++; }
+  return { redWins: red, blueWins: blue, draws, matches: red + blue + draws, updatedAt: ledger.updatedAt, persisted: !lastPersistError };
+}
+scanReplays();
+setInterval(scanReplays, 3000).unref();
+// ---------------------------------------------------------------------------------------------
+
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   try {
+    if (u.pathname === '/api/score') {
+      scanReplays();
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(summary()));
+    }
     if (u.pathname === '/config.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(`window.CW_CONFIG={live:true,matchesIndex:'matches/index.json',engineWs:(location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/ws'};`); }
     if (u.pathname === '/matches/index.json') {
       let list = []; try { list = await (await fetch(ENGINE + '/api/replays')).json(); } catch (e) { /* engine down */ }

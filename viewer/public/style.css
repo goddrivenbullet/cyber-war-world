@@ -23,3 +23,14 @@ h3{margin:4px 0 0;color:var(--gold);font-size:13px;letter-spacing:.1em}
 .g.dc{background:var(--gold)}.g.arc{background:linear-gradient(90deg,var(--red),var(--blue));box-shadow:0 0 6px var(--blue)}.g.shot{background:#FFC857}.g.front{background:var(--gold);height:3px}
 footer{display:flex;gap:8px;align-items:center;padding:8px 14px;background:var(--raised);border-top:1px solid var(--line)}#scrub{flex:1;accent-color:var(--gold)}.dim{color:var(--dim)}
 @media (max-width:820px){main{flex-direction:column}aside{width:auto;max-height:42vh}}
+/* all-time series scoreboard (header) */
+.series{display:flex;align-items:stretch;margin:0 auto;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0C2236}
+.series-col{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3px 16px;min-width:84px;line-height:1.15}
+.series-col.red{background:linear-gradient(180deg,rgba(255,107,74,.16),rgba(255,107,74,.04));border-right:1px solid var(--line)}
+.series-col.blue{background:linear-gradient(180deg,rgba(61,220,255,.16),rgba(61,220,255,.04));border-left:1px solid var(--line)}
+.series-name{font-size:10px;letter-spacing:.14em;font-weight:800;color:var(--dim)}.series-name small{font-weight:600;letter-spacing:.04em;opacity:.8}
+.series-col b{font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}
+.series-col.red .series-name,.series-col.red b{color:var(--red)}.series-col.blue .series-name,.series-col.blue b{color:var(--blue)}.series-col.mid b{color:var(--gold)}
+.series-sub{font-size:10px;color:var(--dim)}
+.series b.bump{animation:bump .9s ease-out}@keyframes bump{0%{transform:scale(1.45);text-shadow:0 0 12px currentColor}100%{transform:scale(1)}}
+@media (max-width:820px){header{flex-wrap:wrap;gap:8px}.series{order:3;flex-basis:100%;margin:0}.series-col{flex:1;min-width:0;padding:3px 8px}.series-col b{font-size:22px}.src{margin-left:auto}.src select{max-width:46vw}}

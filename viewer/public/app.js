@@ -37,6 +37,7 @@
       $('terrRed').style.width = pct(s.red.terr); $('terrBlue').style.width = pct(s.blue.terr);
       const b = $('banner');
       if (f.winner) { b.classList.remove('hidden'); b.innerHTML = (f.winner === 'draw' ? 'DRAW' : f.winner.toUpperCase() + ' WINS') + `<small>${esc(f.reason)} · turn ${esc(f.turn)}</small>`; b.style.color = f.winner === 'red' ? 'var(--red)' : f.winner === 'blue' ? 'var(--blue)' : 'var(--gold)'; }
+      else if (f.wall) { b.classList.remove('hidden'); b.innerHTML = 'BUILD PHASE' + `<small>wall closed · ${esc(f.buildLeft != null ? f.buildLeft + 's left' : 'building')} · each side builds its half</small>`; b.style.color = 'var(--gold)'; }
       else b.classList.add('hidden');
     } else if (scene) {
       const st = scene.steps[fi]; const ns = Object.values(st.nodes); const c = (t) => ns.filter((x) => x.team === t).length;
@@ -101,10 +102,27 @@
       const msg = JSON.parse(m.data);
       if (msg.type === 'hello') { setRep({ map: msg.map, frames: msg.frames, meta: msg.meta }, 'LIVE · seed ' + msg.meta.seed + ' · ' + msg.meta.red + ' vs ' + msg.meta.blue); fi = Math.max(0, msg.frames.length - 1); anim = 1; updateHud(); }
       else if (msg.type === 'frame' && rep) { rep.frames.push(msg.frame); if (follow || fi >= rep.frames.length - 3) { /* keep following */ } updateHud(); }
-      else if (msg.type === 'end' && rep) { rep.meta = { ...rep.meta, ...msg.meta }; }
+      else if (msg.type === 'end' && rep) { rep.meta = { ...rep.meta, ...msg.meta }; setTimeout(refreshScore, 1500); }
     };
     ws.onclose = () => { $('mode').textContent = 'live · reconnecting…'; setTimeout(connectLive, 2000); };
   }
+  // All-time RED vs BLUE scoreboard (server keeps the persisted tally at /api/score)
+  const seriesSeen = {};
+  function setSeries(id, v) {
+    const el = $(id); if (!el || v == null) return; const t = String(v);
+    if (el.textContent === t) return;
+    const had = seriesSeen[id]; el.textContent = t; seriesSeen[id] = true;
+    if (had) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  }
+  async function refreshScore() {
+    try {
+      const res = await fetch('/api/score', { cache: 'no-store' }); if (!res.ok) return;
+      const s = await res.json();
+      setSeries('seriesRed', s.redWins); setSeries('seriesBlue', s.blueWins); setSeries('seriesMatches', s.matches);
+      if ($('seriesSub')) $('seriesSub').textContent = s.draws ? `matches · ${s.draws} draw${s.draws === 1 ? '' : 's'}` : 'matches';
+    } catch (e) { /* viewer restarting: keep last numbers */ }
+  }
+  setInterval(refreshScore, 5000); refreshScore();
   (async function boot() {
     const q = new URLSearchParams(location.search);
     const idx = await initIndex();

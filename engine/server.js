@@ -24,6 +24,13 @@ const CFG = { kind: env('MAP_KIND', 'us'), size: +env('MAP_SIZE', 40), maxTurns:
 let seed = +env('SEED', 1);
 const MEMDIR = env('MEMORY_DIR', path.join(DATA, 'memory'));
 const AUTO_MAP = env('AUTO_MAP', '0') === '1'; // winner of the last match designs the next fractal map
+const BUILD_MS = +env('BUILD_MS', 30000); // WARFRONT: real-time build phase before the centre wall opens
+const WARFRONT = CFG.kind === 'warfront';
+function sideSummary(s) {
+  const st = M.st, u = st.units.filter((x) => x.side === s && x.hp > 0), by = {};
+  for (const x of u) by[x.d] = (by[x.d] || 0) + 1;
+  return `${s.toUpperCase()} dcs=${R.dcCount(st, s)} factories=${by.factory || 0} units=${u.length} credits=${Math.round(st.sides[s].credits)} ${JSON.stringify(by)}`;
+}
 let nextParams = null, lastBuilder = null, matchNo = 0;
 const SCENARIO = process.env.SCENARIO ? loadScenario(process.env.SCENARIO) : null;
 const SRC = new OrderSources(); // per-side order source: ai (default) | human | replay
@@ -42,14 +49,14 @@ function newMatch() {
     if (nextParams) seed = map.seed;
     st = R.newGame(map, { seed, maxTurns: CFG.maxTurns });
   }
-  M = { id: `m${Date.now().toString(36)}-${seed}`, seed, map, st, frames: [R.frame(st, map)], orders: {}, registered: M ? M.registered : {}, phase: 'starting', done: false };
+  M = { id: `m${Date.now().toString(36)}-${seed}`, seed, map, st, frames: [R.frame(st, map)], orders: {}, registered: M ? M.registered : {}, phase: 'starting', done: false, buildEnds: null, mapRev: st.mapRev | 0 };
   log(`match ${M.id} kind=${map.kind} size=${map.W}x${map.H} land=${map.landCount} dcs=${map.dcs.length} zeros=${ZETA_SOURCE}`);
   broadcast(hello());
 }
 // Resolve a non-AI side's orders (human: waits up to HUMAN_TIMEOUT_MS then falls back to AI or hold; replay: recorded orders).
 async function collectFromSource(side, aiFallback) { return SRC.get(side, M.st, M.map, M.id, aiFallback, sleep); }
 
-const meta = () => ({ matchId: M.id, seed: M.seed, kind: M.map.kind, size: M.map.W, red: M.registered.red?.doctrine || '?', blue: M.registered.blue?.doctrine || '?', winner: M.st.winner, reason: M.st.reason, turns: M.st.turn });
+const meta = () => ({ wall: !!M.st.wall, matchId: M.id, seed: M.seed, kind: M.map.kind, size: M.map.W, red: M.registered.red?.doctrine || '?', blue: M.registered.blue?.doctrine || '?', winner: M.st.winner, reason: M.st.reason, turns: M.st.turn });
 const hello = () => ({ type: 'hello', meta: meta(), map: replayOf({ map: M.map, cfg: { red: {}, blue: {} }, frames: [] }).map, frames: M.frames });
 
 async function run() {
@@ -59,7 +66,14 @@ async function run() {
     while (!R.SIDES.every((s) => M.registered[s] || SRC.sources[s] !== 'ai')) await sleep(250); // human/replay sides need no AI commander
     var doc = (s) => (M.registered[s] ? M.registered[s].doctrine : SRC.sources[s]);
     log(`commanders ready: red=${doc('red')} blue=${doc('blue')}`);
+    if (M.st.wall) { M.buildEnds = Date.now() + BUILD_MS; log(`BUILD PHASE: ${BUILD_MS / 1000}s, wall closed; each side builds its own half (${M.map.W}x${M.map.H}, wall cols ${M.map.wall.q0}-${M.map.wall.q1})`); }
+    let wallNote = null;
     while (!M.st.winner) {
+      if (M.st.wall && Date.now() >= M.buildEnds) { // build phase over: the wall comes down
+        M.st.wall = false;
+        log(`WALL OPEN at T${M.st.turn} after ${BUILD_MS / 1000}s build phase`); for (const s of R.SIDES) log('  built ' + sideSummary(s));
+        wallNote = 'THE WALL IS DOWN: war begins';
+      }
       M.orders = {}; M.phase = 'orders'; const t0 = Date.now();
       const aiSides = R.SIDES.filter((s) => SRC.sources[s] === 'ai');
       while (!aiSides.every((s) => M.orders[s]) && Date.now() - t0 < CFG.orderTimeout) await sleep(20); // only AI commanders are awaited here
@@ -75,8 +89,13 @@ async function run() {
       for (const s of R.SIDES) clean[s] = validateOrders(M.orders[s] || {}, M.st, M.map, s).orders;
       R.resolveTurn(M.st, M.map, clean);
       if (!M.st.winner) { const v = checkScenarioVictory(M.st, M.map); if (v) { M.st.winner = v.winner; M.st.reason = v.reason; } }
-      const f = R.frame(M.st, M.map); M.frames.push(f);
-      broadcast({ type: 'frame', frame: f });
+      const f = R.frame(M.st, M.map);
+      if (M.st.wall) f.buildLeft = Math.max(0, Math.ceil((M.buildEnds - Date.now()) / 1000));
+      if (wallNote) { f.log.unshift(wallNote); f.events.push({ k: 'wallopen' }); wallNote = null; }
+      M.frames.push(f);
+      if ((M.st.mapRev | 0) !== M.mapRev) { M.mapRev = M.st.mapRev | 0; broadcast(hello()); } // new datacenters: viewers reload the map
+      else broadcast({ type: 'frame', frame: f });
+      if (M.st.wall && M.st.turn % 5 === 0) log(`BUILD T${M.st.turn} (${f.buildLeft}s left) | ${sideSummary('red')} | ${sideSummary('blue')}`);
       if (M.st.turn % 10 === 0 || M.st.winner) log(`T${M.st.turn} red dc=${f.stats.red.dcs} terr=${(f.stats.red.terr * 100).toFixed(1)}% | blue dc=${f.stats.blue.dcs} terr=${(f.stats.blue.terr * 100).toFixed(1)}%`);
       await sleep(CFG.turnDelay);
     }
@@ -90,13 +109,14 @@ async function run() {
     if (!CFG.loop || (CFG.maxMatches && played >= CFG.maxMatches)) { log('engine idle (LOOP off or MAX_MATCHES reached)'); return; }
     try { Mem.recordMatch(M.st, { red: doc('red'), blue: doc('blue') }, MEMDIR); } catch (e) { log('memory update failed: ' + e.message); }
     matchNo++;
-    if (AUTO_MAP) {
+    if (AUTO_MAP && !WARFRONT) {
       const builder = MB.pickBuilder(M.st.winner, lastBuilder); lastBuilder = builder;
       let sugg = null; const c = llmConfig();
       if (c.enabled) sugg = await new StrategyAdvisor(c, log).suggestMap({ winner: builder, doctrine: M.registered[builder].doctrine, lastParams: M.map.params || null });
       nextParams = MB.chooseParams({ doctrine: M.registered[builder].doctrine, prev: M.map.params || { seed: M.seed }, index: matchNo, builder, llm: sugg });
       log(`${builder.toUpperCase()} (${M.registered[builder].doctrine}) builds the next map: ${JSON.stringify(nextParams)}${sugg ? ' (LLM suggestion blended)' : ''}`);
-    } else seed++;
+    } else if (WARFRONT) { seed = ((seed * 48271 + 12345 + matchNo * 7919) % 999983) + 1; log(`next warfront battlefield: seed ${seed} (fresh terrain; both sides design their own half)`); }
+    else seed++;
     await sleep(CFG.loopPause);
   }
 }

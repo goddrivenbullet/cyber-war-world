@@ -49,6 +49,7 @@
     else if (type === 'dc') carpet(ctx, 2, 2, 20, depth);
     else if (type === 'ship') { ctx.moveTo(2, 13); ctx.lineTo(22, 13); ctx.lineTo(18, 19); ctx.lineTo(6, 19); ctx.closePath(); ctx.rect(10, 8, 5, 5); }
     else if (type === 'sat') { ctx.rect(9, 9, 6, 6); ctx.rect(1, 10, 7, 4); ctx.rect(16, 10, 7, 4); }
+    else if (type === 'factory') { ctx.moveTo(2, 21); ctx.lineTo(2, 10); ctx.lineTo(8, 14); ctx.lineTo(8, 10); ctx.lineTo(14, 14); ctx.lineTo(14, 4); ctx.lineTo(19, 4); ctx.lineTo(19, 21); ctx.closePath(); }
     else if (type === 'fort') { ctx.moveTo(3, 21); ctx.lineTo(3, 9); ctx.lineTo(12, 3); ctx.lineTo(21, 9); ctx.lineTo(21, 21); ctx.closePath(); }
     else if (type === 'cyber') { ctx.arc(12, 12, 4, 0, Math.PI * 2); ctx.moveTo(22, 12); ctx.arc(12, 12, 10, 0, Math.PI * 2); }
     else sierp(ctx, 12, 3, 21, 20, 3, 20, depth);
@@ -115,6 +116,10 @@
       const [x, y] = tileXY(map, L, t); hexPath(ctx, x, y, L.R * 0.98);
       ctx.fillStyle = o === 1 ? 'rgba(255,107,74,0.34)' : 'rgba(61,220,255,0.28)'; ctx.fill();
     }
+    // warfront: the centre wall while it is closed (build phase)
+    if (f.wall && map.wall) {
+      for (let t = 0; t < map.W * map.H; t++) { const q = t % map.W; if (q < map.wall.q0 || q > map.wall.q1) continue; const [x, y] = tileXY(map, L, t); hexPath(ctx, x, y, L.R * 0.98); ctx.fillStyle = (((t / map.W) | 0) % 2) ? 'rgba(226,177,90,0.75)' : 'rgba(120,90,40,0.85)'; ctx.fill(); }
+    }
     // front lines (edges between red and blue tiles)
     ctx.save(); ctx.strokeStyle = C.gold; ctx.globalAlpha = 0.65; ctx.lineWidth = Math.max(1, L.R * 0.16); ctx.beginPath();
     for (let t = 0; t < f.owner.length; t++) {
@@ -131,6 +136,7 @@
     const depth = L.R > 9 ? 3 : L.R > 5 ? 2 : 1;
     // datacenters
     map.dcs.forEach((d, i) => {
+      if (!f.dcs[i]) return; // datacenter built later in the match (warfront build phase)
       const [o, fw, fwMax, ids, black] = f.dcs[i]; const [x, y] = tileXY(map, L, d.t); const s = L.R * 2.1;
       ctx.save(); ctx.shadowColor = o ? TEAM[o] : C.gold; ctx.shadowBlur = L.R * 1.2;
       ctx.beginPath(); ctx.arc(x, y, s * 0.72, 0, Math.PI * 2); ctx.fillStyle = 'rgba(7,16,24,0.85)'; ctx.fill();
@@ -153,7 +159,7 @@
     for (const [id, side, type, t, hp] of f.units) { const k = side + ':' + t; const e = stacks.get(k) || { side, t, types: [], n: 0 }; e.types.push(type); e.n++; stacks.set(k, e); }
     for (const e of stacks.values()) {
       const [x, y] = tileXY(map, L, e.t); const col = TEAM[e.side];
-      const type = ['armor', 'inf', 'fort', 'ship', 'drone', 'sat', 'cyber'].find((x) => e.types.includes(x)) || e.types[0];
+      const type = ['armor', 'inf', 'factory', 'fort', 'ship', 'drone', 'sat', 'cyber'].find((x) => e.types.includes(x)) || e.types[0];
       const off = type === 'drone' ? -L.R * 0.6 : 0;
       glyph(ctx, type, x + off, y + off, L.R * (type === 'drone' ? 1.5 : 1.85), col, depth);
       if (e.n > 1 && L.R > 4) {

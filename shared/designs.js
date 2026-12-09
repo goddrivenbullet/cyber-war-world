@@ -15,6 +15,44 @@ const BASE_SPECS = {
   drone: { name: 'Strike drone sqn', domain: 'air', liftToDrag: 15, power: { source: 'jet', kw: 75, storageJ: 120 * 38e6 },
     weapon: { kind: 'explosive', energyPerShotJ: 8.4e6, shotsPerTurn: 2, rangeKm: 30 }, sensors: { kw: 0.4 }, autonomy: 0.8, count: 60 },
 };
+// Modern-war roster (WARFRONT mode, MAP_KIND=warfront). Both sides get exactly the same list; every entry is a
+// parametric spec that passes the same physics validator (shared/physics.js) as R&D and LLM designs.
+// role/tag only label the unit; all combat numbers come from physics. 'factory' is a war factory (production site).
+const MODERN_SPECS = {
+  ifv: { name: 'IFV mech infantry bn', tag: 'ifv', domain: 'land', mobility: 'tracked', power: { source: 'diesel', kw: 450, storageJ: 900 * 38e6 },
+    armor: { material: 'aluminum', thicknessMm: 40, coverage: 0.35 }, weapon: { kind: 'kinetic', energyPerShotJ: 0.25e6, shotsPerTurn: 200, rangeKm: 3 },
+    sensors: { kw: 0.3 }, crew: 3, payloadKg: 900, count: 60 },
+  spg: { name: 'SP howitzer bn 155mm', tag: 'artillery', domain: 'land', mobility: 'tracked', power: { source: 'diesel', kw: 500, storageJ: 800 * 38e6 },
+    armor: { material: 'steel', thicknessMm: 20, coverage: 0.3 }, weapon: { kind: 'kinetic', energyPerShotJ: 12e6, shotsPerTurn: 40, rangeKm: 35 },
+    sensors: { kw: 0.5 }, crew: 5, count: 36 },
+  mlrs: { name: 'Rocket artillery bn MLRS', tag: 'rockets', domain: 'land', mobility: 'wheeled', power: { source: 'diesel', kw: 300, storageJ: 400 * 38e6 },
+    armor: { material: 'steel', thicknessMm: 10, coverage: 0.3 }, weapon: { kind: 'explosive', energyPerShotJ: 50e6, shotsPerTurn: 12, rangeKm: 80 },
+    sensors: { kw: 0.5 }, crew: 3, count: 36 },
+  ssm: { name: 'Ballistic missile bde', tag: 'missiles', domain: 'land', mobility: 'wheeled', power: { source: 'diesel', kw: 400, storageJ: 600 * 38e6 },
+    armor: { material: 'steel', thicknessMm: 8, coverage: 0.3 }, weapon: { kind: 'explosive', energyPerShotJ: 4e8, shotsPerTurn: 2, rangeKm: 300 },
+    sensors: { kw: 2 }, crew: 4, count: 12 },
+  sam: { name: 'SAM battery', tag: 'air-defence', domain: 'land', mobility: 'wheeled', power: { source: 'diesel', kw: 600, storageJ: 300 * 38e6 },
+    armor: { material: 'steel', thicknessMm: 10, coverage: 0.3 }, weapon: { kind: 'kinetic', energyPerShotJ: 150e3, shotsPerTurn: 120, rangeKm: 8 },
+    sensors: { kw: 40 }, crew: 4, count: 30 },
+  laser: { name: 'Laser air-defence bty', tag: 'laser', domain: 'land', mobility: 'wheeled', power: { source: 'diesel', kw: 500, storageJ: 300 * 38e6 },
+    armor: { material: 'steel', thicknessMm: 10, coverage: 0.3 }, weapon: { kind: 'directed', energyPerShotJ: 100e3, shotsPerTurn: 300, rangeKm: 8 },
+    sensors: { kw: 10 }, crew: 3, count: 32 },
+  ew: { name: 'EW jammer coy', tag: 'ew', domain: 'land', mobility: 'wheeled', power: { source: 'diesel', kw: 300, storageJ: 300 * 38e6 },
+    armor: { material: 'steel', thicknessMm: 8, coverage: 0.3 }, weapon: { kind: 'ew', energyPerShotJ: 50e3, shotsPerTurn: 100, rangeKm: 20 },
+    sensors: { kw: 5 }, crew: 3, autonomy: 0.3, count: 30 },
+  heli: { name: 'Attack helicopter sqn', tag: 'helicopter', domain: 'air', liftToDrag: 4.5, power: { source: 'turbine', kw: 1500, storageJ: 1200 * 38e6 },
+    armor: { material: 'titanium', thicknessMm: 8, coverage: 0.2 }, weapon: { kind: 'explosive', energyPerShotJ: 6e6, shotsPerTurn: 16, rangeKm: 8 },
+    sensors: { kw: 1.5 }, crew: 2, count: 24 },
+  jet: { name: 'Multirole fighter sqn', tag: 'jet', domain: 'air', liftToDrag: 9, supersonic: true, power: { source: 'jet', kw: 9000, storageJ: 2000 * 38e6 },
+    weapon: { kind: 'explosive', energyPerShotJ: 50e6, shotsPerTurn: 24, rangeKm: 80 }, sensors: { kw: 8 }, crew: 1, count: 6 },
+  loiter: { name: 'Loitering munition swarm', tag: 'swarm', domain: 'air', liftToDrag: 10, power: { source: 'battery', kw: 20, storageJ: 80e6 },
+    weapon: { kind: 'explosive', energyPerShotJ: 3e6, shotsPerTurn: 1, rangeKm: 1 }, sensors: { kw: 0.05 }, autonomy: 1, count: 100 },
+  cyber: { name: 'Cyber warfare cell', tag: 'cyber', domain: 'cyber', power: { source: 'grid', kw: 400 }, cyber: { computeKw: 350, bandwidthGbps: 8 }, crew: 12, count: 1 },
+  sat: { name: 'Recon satellite pair', tag: 'satellite', domain: 'space', power: { source: 'chemical_rocket', kw: 50 }, orbit: { altitudeKm: 500, isp: 340, propellantFrac: 0.95, thrustToWeight: 1.4 },
+    sensors: { kw: 2 }, count: 2 },
+  factory: { name: 'War factory', role: 'factory', tag: 'factory', domain: 'structure', power: { source: 'grid', kw: 2000 }, armor: { material: 'steel', thicknessMm: 60, coverage: 0.5 },
+    crew: 150, payloadKg: 20000, count: 4 },
+};
 // Exposure: how much of a formation the enemy can actually engage (air/space are hard to hit,
 // fortified structures are dug in). Documented in docs-dev/PHYSICS.md.
 const EXPOSURE = { land: 1, sea: 1, air: 4, space: 6, structure: 1.6, cyber: 1 };
@@ -51,17 +89,20 @@ function stats(spec) {
     ground: e.domain === 'land' || e.domain === 'structure', air: e.domain === 'air', naval: e.domain === 'sea', orbital: e.domain === 'space', cyber: e.domain === 'cyber',
     canCapture: e.domain === 'land' && (e.troops > 0 || e.crew > 0),
   };
+  if (spec.role === 'factory' && e.domain === 'structure') { s.role = 'factory'; s.factory = true; }
+  if (typeof spec.tag === 'string') s.tag = spec.tag.slice(0, 16);
   if (statCache.size > 5000) statCache.clear();
   statCache.set(key, s); return s;
 }
-const BASE = Object.fromEntries(Object.entries(BASE_SPECS).map(([id, sp]) => [id, stats(sp)]));
+const BASE = Object.fromEntries(Object.entries({ ...BASE_SPECS, ...MODERN_SPECS }).map(([id, sp]) => [id, stats(sp)]).filter(([, s]) => s));
 // Full verdict for a proposed design (physics + formation size), with reasons.
 function check(spec) {
   const e = P.evaluate(spec); if (!e.ok) return { ok: false, reasons: e.reasons };
   const s = stats(spec); if (!s) return { ok: false, reasons: [`formation costs more than ${FORMATION_MAX} credits (larger than a brigade); lower count`] };
   return { ok: true, reasons: [], stats: s };
 }
-function baseLibrary() { const lib = {}; for (const [id, spec] of Object.entries(BASE_SPECS)) lib[id] = { id, name: spec.name, spec, s: BASE[id], origin: 'starting' }; return lib; }
+// full=true (warfront mode): the classic three plus the whole modern roster.
+function baseLibrary(full = false) { const lib = {}; for (const [id, spec] of Object.entries(full ? { ...BASE_SPECS, ...MODERN_SPECS } : BASE_SPECS)) if (BASE[id]) lib[id] = { id, name: spec.name, spec, s: BASE[id], origin: 'starting' }; return lib; }
 // R&D price: credits paid up front (identical formula for both sides).
 function rdCost(s) { return Math.max(3, Math.round(3 + 0.6 * s.cost + 0.4 * s.rdTurns)); }
 
@@ -107,4 +148,4 @@ function search(lib, opts) {
   }
   return best;
 }
-module.exports = { check, FORMATION_OVERHEAD, FORMATION_MAX, BASE_SPECS, BASE, EXPOSURE, stats, baseLibrary, rdCost, value, mutate, search, roleOf, calib, KNOBS };
+module.exports = { check, FORMATION_OVERHEAD, FORMATION_MAX, BASE_SPECS, MODERN_SPECS, BASE, EXPOSURE, stats, baseLibrary, rdCost, value, mutate, search, roleOf, calib, KNOBS };

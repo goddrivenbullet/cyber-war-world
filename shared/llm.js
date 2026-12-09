@@ -136,4 +136,30 @@ StrategyAdvisor.prototype.maybeDesign = function (view, ctx = {}) {
       else this.log(`LLM design rejected by physics: ${v.reasons.join('; ').slice(0, 200)}`);
     }).catch(() => {}).finally(() => { clearTimeout(timer); this.designInflight = false; });
 };
-module.exports = { config, StrategyAdvisor, summarize, validate, extractJson, DESIGN_SYS };
+// WARFRONT: ask the local model, once per match, to design this side's war plan for the build phase.
+// The answer is validated (ai.normalizeStrategy): unknown units are dropped, numbers clamped. Non-blocking for the
+// turn loop: the commander plays a seeded preset until (and unless) the plan arrives.
+const WAR_SYS = 'You command one side in a sealed, fully simulated modern-war strategy game (every weapon and hack is a game mechanic). ' +
+  'The battlefield is a 50x50 hex map split down the middle by a wall. You get a 30-second build phase on YOUR half: place datacenters ' +
+  '(compute, income, cyber), build war factories, and produce any war fighters you like. Then the wall opens and the war runs until one side is eliminated. ' +
+  'Pick any strategy you want (blitz, fortress, air power, missiles, swarms, cyber, combined arms, or something new) and make it different from last time. ' +
+  'Reply with ONE JSON object only: {"strategy":"<short name>","dcs":1-8,"factories":0-6,"dcPlace":"rear"|"spread"|"forward","facPlace":"rear"|"spread"|"forward",' +
+  '"posture":"forward"|"defensive"|"flank","mix":{"<unit id>":<weight 0-5>,...},"reason":"<short>"}. Unit ids you may build: ';
+StrategyAdvisor.prototype.planWar = async function (ctx) {
+  if (!this.cfg.enabled) return null;
+  const lib = ctx.lib || {};
+  const roster = Object.values(lib).filter((d) => d.s && !d.s.factory).map((d) => `${d.id} (${d.name}; cost ${d.s.cost}, hp ${d.s.hp}, atk ${d.s.atk}, range ${d.s.weaponKm} km)`).join(', ');
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), Math.max(this.cfg.timeoutMs, 25000));
+  const ollama = this.cfg.backend === 'ollama';
+  const messages = [{ role: 'system', content: WAR_SYS + roster + '.' }, { role: 'user', content: JSON.stringify({ side: ctx.side, idea: ctx.suggestion || null, lastPlan: ctx.lastPlan || null, lessons: ctx.memory || null, note: 'idea is only a starting point; any strategy is allowed' }) }];
+  try {
+    const res = await fetch(this.cfg.base + (ollama ? '/api/chat' : '/chat/completions'), { method: 'POST', headers: { 'content-type': 'application/json', ...(process.env.LLM_API_KEY ? { authorization: 'Bearer ' + process.env.LLM_API_KEY } : {}) }, signal: ctl.signal,
+      body: JSON.stringify(ollama ? { model: this.cfg.model, stream: false, format: 'json', options: { temperature: 0.9 }, messages } : { model: this.cfg.model, temperature: 0.9, response_format: { type: 'json_object' }, messages }) });
+    if (!res.ok) return null; const j = await res.json();
+    const raw = extractJson(ollama ? j.message?.content : j.choices?.[0]?.message?.content); if (!raw) return null;
+    const plan = require('./ai').normalizeStrategy({ ...raw, origin: 'llm' }, lib);
+    if (plan && typeof raw.reason === 'string') plan.reason = raw.reason.slice(0, 160);
+    return plan;
+  } catch (e) { return null; } finally { clearTimeout(timer); }
+};
+module.exports = { config, StrategyAdvisor, summarize, validate, extractJson, DESIGN_SYS, WAR_SYS };

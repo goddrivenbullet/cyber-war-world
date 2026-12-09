@@ -51,6 +51,18 @@ function validateOrders(raw, st, map, side) {
     out.strikes.push({ t: s.t });
   }
   for (const b of arr('builds').slice(0, 100)) {
+    if (b && (b.place === 'dc' || b.place === 'factory')) { // warfront: place a datacenter / war factory on your own half
+      if (!map.wall) { errors.push('build: placement only in warfront mode'); continue; }
+      if (!tileOk(b.t) || st.owner[b.t] !== own) { errors.push(`build: cannot place on tile ${b.t}`); continue; }
+      out.builds.push({ place: b.place, t: b.t }); continue;
+    }
+    if (b && b.factory != null) { // production at one of your war factories
+      const f = isInt(b.factory) && st.units.find((u) => u.id === b.factory && u.side === side && u.type === 'factory');
+      const id = b.design ?? b.type; const lib = (st.lib && st.lib[side]) || DZ.baseLibrary();
+      if (!f) { errors.push(`build: ${b.factory} is not your war factory`); continue; }
+      if (typeof id !== 'string' || !lib[id]) { errors.push(`build: design ${id} is not in your library`); continue; }
+      out.builds.push({ design: id, factory: b.factory }); continue;
+    }
     if (!b || !isInt(b.dc) || !st.dcs[b.dc]) { errors.push('build: bad datacenter'); continue; }
     if (st.dcs[b.dc].owner !== own) { errors.push('build: datacenter is not yours'); continue; }
     if (b.upgrade != null) { if (!['ids', 'firewall'].includes(b.upgrade)) { errors.push('build: bad upgrade'); continue; } out.builds.push({ upgrade: b.upgrade, dc: b.dc }); }

@@ -5,12 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bearded Skulls Conquest · Cyber War</title>
 <link rel="icon" href="logo.jpg">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header>
   <img src="logo.jpg" alt="Bearded Skulls" class="logo">
   <div class="title"><b>BEARDED SKULLS CONQUEST</b><span>CYBER WAR · AI vs AI</span></div>
+  <div class="series" id="series" title="All-time series: every finished match on record">
+    <div class="series-col red"><span class="series-name">RED <small>cyber</small></span><b id="seriesRed">&ndash;</b><span class="series-sub">wins</span></div>
+    <div class="series-col mid"><span class="series-name">ALL-TIME</span><b id="seriesMatches">&ndash;</b><span class="series-sub" id="seriesSub">matches</span></div>
+    <div class="series-col blue"><span class="series-name">BLUE <small>balanced</small></span><b id="seriesBlue">&ndash;</b><span class="series-sub">wins</span></div>
+  </div>
   <div class="src">
     <select id="matchSel" title="Recorded matches"></select>
     <span id="mode" class="pill">—</span>
@@ -42,9 +47,9 @@
   <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
   <span id="pos" class="dim"></span>
 </footer>
-<script src="config.js?v=3"></script>
-<script src="render.js?v=3"></script>
-<script src="range.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="render.js?v=4"></script>
+<script src="range.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
