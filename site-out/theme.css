@@ -1,4 +1,4 @@
-/* Bearded Skulls theme: James's own Bearded Skulls logo (optimised copies) in team-coloured shield frames, plus static fractal frame art. No per-frame cost. */
+/* Bearded Skulls theme: the Bearded Skulls logo (optimised copies) in team-coloured shield frames, plus static fractal frame art. No per-frame cost. */
 body.skull-theme header{position:relative;background:var(--tri),linear-gradient(180deg,#14283e,#0f2034);border-bottom-color:#2d4a63}
 body.skull-theme header::after{content:"";position:absolute;left:0;right:0;bottom:-9px;height:9px;background:var(--koch) repeat-x left bottom;pointer-events:none;z-index:3}
 .logo{display:block;width:84px;height:84px;border:0;border-radius:12px;object-fit:contain;background:none;filter:drop-shadow(0 0 10px rgba(232,96,40,.55))}

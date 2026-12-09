@@ -103,6 +103,14 @@
     g = { x, y, rot, sc, minX: minX - 0.7, minY: minY - 0.7, uw: maxX - minX + 1.4, uh: maxY - minY + 1.4 };
     archCache.set(map, g); return g;
   }
+  // frame-to-frame helpers for the effects (cached per frame object)
+  const prevPosCache = new WeakMap(), ownerChgCache = new WeakMap();
+  function prevUnitTiles(fr) { let m = prevPosCache.get(fr); if (!m) { m = new Map(); for (const u of fr.units) m.set(u[0], u[3]); prevPosCache.set(fr, m); } return m; }
+  function ownerChanges(prev, f) { // [tile, newOwner, ...] for tiles that changed hands since the previous frame
+    let c = ownerChgCache.get(f); if (c && c.p === prev) return c.list;
+    const list = [], a = prev.owner, b = f.owner; if (a && b && a.length === b.length) for (let i = 0; i < b.length; i++) if (b[i] !== a[i] && +b[i]) list.push(i, +b[i]);
+    ownerChgCache.set(f, { p: prev, list }); return list;
+  }
   function wallTiles(map) { // curved maps: the topology's wall belt (cylinder: centre columns and the seam)
     const T = map.topo && G.CWTopo ? G.CWTopo.build(map.topo) : null; return T ? T.front.half : null;
   }
@@ -274,6 +282,23 @@
       const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue;
       tileHex(ctx, L, t, x, y, L.R * 0.98); ctx.fillStyle = o === 1 ? 'rgba(255,107,74,0.40)' : 'rgba(61,220,255,0.34)'; ctx.fill();
     }
+    // glowing border around each side's territory (cached with the overlay: no per-frame cost, no shadowBlur)
+    for (const o of [1, 2]) {
+      const col = TEAM[o]; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); let any = false;
+      for (let t = 0; t < f.owner.length; t++) {
+        if (+f.owner[t] !== o || map.terrain[t] === '.') continue;
+        const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue;
+        const q = t % map.W, r = (t / map.W) | 0, dirs = r & 1 ? DIR_ODD : DIR_EVEN;
+        dirs.forEach(([dq, dr], k) => {
+          const nq = q + dq, nr = r + dr, u = nq < 0 || nq >= map.W || nr < 0 || nr >= map.H ? -1 : nr * map.W + nq;
+          if (u >= 0 && +f.owner[u] === o) return;
+          const [a0, a1] = EDGE_ANG[k].map((a) => (a * Math.PI) / 180);
+          const p0 = rimXY(L, t, x, y, L.R * 0.9, a0), p1 = rimXY(L, t, x, y, L.R * 0.9, a1); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); any = true;
+        });
+      }
+      if (any) { ctx.strokeStyle = rgba(col, 0.2); ctx.lineWidth = Math.max(2, L.R * 0.62); ctx.stroke(); ctx.strokeStyle = rgba(col, 0.55); ctx.lineWidth = Math.max(1.4, L.R * 0.3); ctx.stroke(); ctx.strokeStyle = rgba(col, 0.95); ctx.lineWidth = Math.max(1, L.R * 0.12); ctx.stroke(); }
+      ctx.restore();
+    }
     // warfront: the centre wall while it is closed (build phase)
     if (f.wall && map.wall) {
       const half = wallTiles(map);
@@ -310,14 +335,47 @@
     return bd <= (L.unit * 0.58) * (L.unit * 0.58) ? best : -1;
   }
 
+  // ---- effects: layered strokes and radial gradients instead of shadowBlur (cheap on phones) ----
+  function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
+  // soft glowing dot: white-hot core fading into the team colour
+  function glowDot(ctx, x, y, r, col, a) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.6); g.addColorStop(0, 'rgba(255,255,255,' + (a == null ? 1 : a) + ')'); g.addColorStop(0.28, rgba(col, 0.85 * (a == null ? 1 : a))); g.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, Math.PI * 2); ctx.fill();
+  }
+  // tracer: a faint full path plus a bright fading comet tail ending in a glowing head. Returns the head point.
   function arc(ctx, x0, y0, x1, y1, lift, color, width, prog, glow) {
-    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - lift;
-    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.shadowColor = color; ctx.shadowBlur = glow; ctx.globalAlpha = 0.9;
-    ctx.beginPath(); ctx.moveTo(x0, y0);
-    const N = 24, upto = Math.max(1, Math.round(N * Math.min(1, prog)));
-    for (let i = 1; i <= upto; i++) { const t = i / N; ctx.lineTo((1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1, (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1); }
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - lift, N = 24, p = Math.min(1, prog), upto = Math.max(1, Math.round(N * p));
+    const pt = (t) => [(1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1, (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1];
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.28; ctx.lineWidth = width * 0.8; ctx.beginPath(); ctx.moveTo(x0, y0); for (let i = 1; i <= upto; i++) { const q = pt(i / N); ctx.lineTo(q[0], q[1]); } ctx.stroke();
+    const s0 = Math.max(0, upto - 9); // comet tail: the last ~9 segments, three passes (halo, body, white core)
+    for (const [w, al, c] of [[3.4, 0.16, color], [1.9, 0.4, color], [1, 0.95, '#FFFFFF']]) {
+      ctx.globalAlpha = al; ctx.strokeStyle = c; ctx.lineWidth = width * w; ctx.beginPath(); const a = pt(s0 / N); ctx.moveTo(a[0], a[1]);
+      for (let i = s0 + 1; i <= upto; i++) { const q = pt(i / N); ctx.lineTo(q[0], q[1]); } ctx.stroke();
+    }
+    ctx.restore();
+    return pt(p);
+  }
+  function ring(ctx, x, y, r, col) {
+    ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = 0.18; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 0.9; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  }
+  function boom(ctx, x, y, r, col) {
+    ctx.save(); ctx.fillStyle = col; ctx.globalAlpha = 0.8; ctx.beginPath();
+    for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, rr = k % 2 ? r * 0.45 : r; ctx[k ? 'lineTo' : 'moveTo'](x + rr * Math.cos(a), y + rr * Math.sin(a)); }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+    glowDot(ctx, x, y, r * 0.5, col, 0.9);
+  }
+  // impact: white-hot flash, expanding shockwave ring and a few sparks. p = 0..1 progress of the effect.
+  function flash(ctx, x, y, r, col, p) {
+    if (p >= 1) return; const fade = 1 - p;
+    glowDot(ctx, x, y, r * (0.5 + 0.5 * (1 - fade * fade)) * 0.9, col, fade);
+    ctx.save(); ctx.strokeStyle = col; ctx.lineCap = 'round'; ctx.globalAlpha = fade * 0.85; ctx.lineWidth = Math.max(1.2, r * 0.16 * fade);
+    ctx.beginPath(); ctx.arc(x, y, r * (0.5 + 1.7 * p), 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = fade; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = Math.max(1, r * 0.1); ctx.beginPath();
+    const seed = Math.abs(Math.sin(x * 12.9898 + y * 78.233)) * 6.283;
+    for (let k = 0; k < 8; k++) { const a = seed + k * 0.785, r0 = r * (0.5 + 0.9 * p), r1 = r * (0.8 + 1.5 * p); ctx.moveTo(x + r0 * Math.cos(a), y + r0 * Math.sin(a)); ctx.lineTo(x + r1 * Math.cos(a), y + r1 * Math.sin(a)); }
     ctx.stroke(); ctx.restore();
-    const t = Math.min(1, prog); return [(1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1, (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1];
   }
 
   // Draw one frame. anim in [0,1] animates the frame's events.
@@ -345,7 +403,7 @@
     map.dcs.forEach((d, i) => {
       if (!f.dcs[i]) return; // datacenter built later in the match (warfront build phase)
       const [o, fw, fwMax, ids, black] = f.dcs[i]; const [x, y] = tileXY(map, L, d.t); const s = L.R * 2.1;
-      ctx.save(); ctx.shadowColor = o ? TEAM[o] : C.gold; ctx.shadowBlur = L.R * 1.2;
+      ctx.save(); { const hc = o ? TEAM[o] : C.gold, g = ctx.createRadialGradient(x, y, s * 0.55, x, y, s * 1.35); g.addColorStop(0, rgba(hc, 0.4)); g.addColorStop(1, rgba(hc, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, s * 1.35, 0, Math.PI * 2); ctx.fill(); }
       ctx.beginPath(); ctx.arc(x, y, s * 0.72, 0, Math.PI * 2); ctx.fillStyle = 'rgba(7,16,24,0.85)'; ctx.fill();
       ctx.lineWidth = Math.max(1.5, L.R * 0.28); ctx.strokeStyle = o ? TEAM[o] : C.dim; ctx.stroke(); ctx.restore();
       glyph(ctx, 'dc', x, y, s * 0.95, black ? '#5A6B7A' : C.gold, depth);
@@ -363,13 +421,30 @@
     });
     drawForts(ctx, map, L, f, vis, pad, opts); // structures sit under the units on their tile
     // units: group by tile+side so a stack shows one glyph with a count badge (light rendering)
+    const prevPos = opts.prev && opts.prev.units ? prevUnitTiles(opts.prev) : null;
+    if (opts.prev && anim < 1) { // a captured hex pulses: a bright flash and a rim that grows and fades in the new owner's colour
+      const ch = ownerChanges(opts.prev, f), p = Math.min(1, anim), fade = 1 - p;
+      for (let i = 0; i < ch.length && i < 240; i += 2) {
+        const t = ch[i], [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue; const col = TEAM[ch[i + 1]];
+        tileHex(ctx, L, t, x, y, L.R * (0.98 + 0.5 * p)); ctx.globalAlpha = fade * fade * 0.45; ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        ctx.globalAlpha = fade * 0.9; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, L.R * 0.24); ctx.stroke(); ctx.globalAlpha = 1;
+      }
+    }
     const stacks = new Map();
-    for (const [id, side, type, t, hp] of f.units) { const k = side + ':' + t; const e = stacks.get(k) || { side, t, types: [], n: 0 }; e.types.push(type); e.n++; stacks.set(k, e); }
+    for (const [id, side, type, t, hp] of f.units) { const k = side + ':' + t; const e = stacks.get(k) || { side, t, types: [], ids: [], n: 0 }; e.types.push(type); e.ids.push(id); e.n++; stacks.set(k, e); }
     for (const e of stacks.values()) {
-      const [x, y] = tileXY(map, L, e.t); const col = TEAM[e.side]; if (!inVis(vis, x, y, pad)) continue;
+      let [x, y] = tileXY(map, L, e.t); const col = TEAM[e.side]; if (!inVis(vis, x, y, pad)) continue;
+      let grow = 1;
+      if (prevPos && anim < 1) { // smooth movement: glide from where the units stood last turn (with a short fading trail); new units pop in
+        const kk = Math.min(1, anim / 0.7), ease = 1 - (1 - kk) * (1 - kk) * (1 - kk); let fx = 0, fy = 0, nm = 0, nw = 0;
+        for (const id of e.ids) { const pt = prevPos.get(id); if (pt == null) nw++; else if (pt !== e.t) { const q = near([x, y], tileXY(map, L, pt)); fx += q[0]; fy += q[1]; nm++; } }
+        if (nm === e.n) { fx /= nm; fy /= nm; const nx = fx + (x - fx) * ease, ny = fy + (y - fy) * ease;
+          ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = col; ctx.globalAlpha = 0.5 * (1 - ease); ctx.lineWidth = Math.max(1.5, L.R * 0.4); ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(nx, ny); ctx.stroke(); ctx.restore(); x = nx; y = ny; }
+        else if (nw === e.n) grow = 0.45 + 0.55 * ease;
+      }
       const type = ['armor', 'inf', 'factory', 'fort', 'ship', 'drone', 'sat', 'cyber'].find((x) => e.types.includes(x)) || e.types[0];
       const off = type === 'drone' ? -L.R * 0.6 : 0;
-      glyph(ctx, type, x + off, y + off, L.R * (type === 'drone' ? 1.5 : 1.85), col, depth);
+      glyph(ctx, type, x + off, y + off, L.R * (type === 'drone' ? 1.5 : 1.85) * grow, col, depth);
       if (e.n > 1 && L.R > 4) {
         ctx.beginPath(); ctx.arc(x + L.R * 0.75, y - L.R * 0.75, L.R * 0.55, 0, Math.PI * 2); ctx.fillStyle = '#071018'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = col; ctx.stroke();
         ctx.fillStyle = '#E7EEF6'; ctx.font = `700 ${Math.max(8, L.R * 0.8)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(e.n), x + L.R * 0.75, y - L.R * 0.72); ctx.textBaseline = 'alphabetic';
@@ -387,14 +462,14 @@
         const src = e.from != null ? P(map.dcs[e.from].t) : null; let dst = e.k === 'hack' ? P(map.dcs[e.dc].t) : e.to != null ? P(map.dcs[e.to].t) : null; if (src && dst) dst = near(src, dst);
         if (!src || !dst) continue; const col = e.side === 'red' ? C.red : C.blue;
         const head = arc(ctx, src[0], src[1], dst[0], dst[1], Math.hypot(dst[0] - src[0], dst[1] - src[1]) * 0.35, col, Math.max(1.5, L.R * 0.3), anim * 1.25, L.R * 2.2);
-        ctx.save(); ctx.fillStyle = '#fff'; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(head[0], head[1], L.R * 0.45, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        glowDot(ctx, head[0], head[1], L.R * 0.5, col);
         if (e.ok && anim > 0.75) ring(ctx, dst[0], dst[1], L.R * (1.5 + 3 * (anim - 0.75)), col);
       } else if (e.k === 'missile' || e.k === 'drone') {
         const a = P(e.from), b = near(a, P(e.t));
         const head = arc(ctx, a[0], a[1], b[0], b[1], e.k === 'missile' ? Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.5 : L.R, C.shot, Math.max(1, L.R * 0.2), anim * 1.1, L.R);
         if (anim < 0.9) { ctx.fillStyle = C.shot; ctx.beginPath(); ctx.arc(head[0], head[1], L.R * 0.35, 0, Math.PI * 2); ctx.fill(); }
-        else boom(ctx, b[0], b[1], L.R * 1.6, C.shot);
-      } else if (e.k === 'battle') { const b = P(e.t); if (anim > 0.3) boom(ctx, b[0], b[1], L.R * 1.1 * (0.6 + anim), C.danger); }
+        else { boom(ctx, b[0], b[1], L.R * 1.6, C.shot); flash(ctx, b[0], b[1], L.R * 2.2, C.shot, Math.min(1, (anim - 0.9) / 0.1)); }
+      } else if (e.k === 'battle') { const b = P(e.t); if (anim > 0.3) { boom(ctx, b[0], b[1], L.R * 1.1 * (0.6 + anim), C.danger); flash(ctx, b[0], b[1], L.R * 1.5, '#FFB36B', (anim - 0.3) / 0.7); } }
       else if (e.k === 'intercept' || e.k === 'fortfire') { // SAM / gunner-nest tracer from the structure
         const a = P(e.from), b = near(a, P(e.t)), col = e.side === 'red' ? C.red : C.blue;
         arc(ctx, a[0], a[1], b[0], b[1], e.k === 'intercept' ? Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.4 : 0, col, Math.max(1, L.R * 0.16), anim * 1.2, L.R * 0.8);
@@ -410,11 +485,5 @@
     ctx.save(); ctx.strokeStyle = 'rgba(226,177,90,0.55)'; ctx.lineWidth = Math.max(1, L.R * 0.15); ctx.setLineDash([L.R * 0.8, L.R * 0.6]);
     ctx.beginPath(); ctx.moveTo(L.ox + L.unit * 0.25, L.oy); ctx.lineTo(L.ox + L.unit * 0.25, L.oy + L.uh * L.unit); ctx.stroke(); ctx.restore();
   }
-  function ring(ctx, x, y, r, col) { ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 14; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
-  function boom(ctx, x, y, r, col) {
-    ctx.save(); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.globalAlpha = 0.85; ctx.beginPath();
-    for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, rr = k % 2 ? r * 0.45 : r; ctx[k ? 'lineTo' : 'moveTo'](x + rr * Math.cos(a), y + rr * Math.sin(a)); }
-    ctx.closePath(); ctx.fill(); ctx.restore();
-  }
-  G.CWRender = { C, draw, fortGlyph, trapVisible, HIDDEN_KINDS, regionPalette, REGION_HUES, layout, tileXY, hexPath, tileHex, pick, glyph, arc, ring, boom, TEAM, isWrap, isArch };
+  G.CWRender = { C, draw, flash, glowDot, rgba, fortGlyph, trapVisible, HIDDEN_KINDS, regionPalette, REGION_HUES, layout, tileXY, hexPath, tileHex, pick, glyph, arc, ring, boom, TEAM, isWrap, isArch };
 })(typeof window !== 'undefined' ? window : globalThis);

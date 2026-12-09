@@ -1,5 +1,5 @@
 'use strict';
-// Bearded Skulls theme. The skull art is James's own established logo (viewer/public/logo*.webp|jpg, optimised copies of the
+// Bearded Skulls theme. The skull art is the established Bearded Skulls logo (viewer/public/logo*.webp|jpg, optimised copies of the
 // original 1500x1520 logo.jpg), placed inside code-drawn team-coloured shield frames. The fractal frame vines, Koch header rule and
 // Sierpinski background are static SVG built once here (deterministic). Nothing is redrawn per frame. DOM only, no innerHTML.
 (function (root) {

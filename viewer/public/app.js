@@ -4,6 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const cv = $('cv'), ctx = cv.getContext('2d');
   const R = window.CWRender, RG = window.CWRange, I = window.CWInteract;
+  const FX = window.CWFx || { reduced: () => false, num: (e, v) => { e.textContent = v; }, banner() {}, next() {}, intro() {} }; // fx.js: intro, result pill, animated numbers
   const TURN_MS = 1800; // one turn at 1x (was 900 ms: the viewer is now twice as slow by default)
   let rep = null, scene = null, fi = 0, anim = 1, playing = true, speed = 1, last = performance.now(), clock = 0, dirty = true;
   const store = {
@@ -172,7 +173,12 @@
   function fresh(mode, redDoc, blueDoc) {
     fi = 0; anim = 0; pinT = -1; hoverT = -1; hlHover = hlPin = null; updateTip(); $('mode').textContent = mode; $('redDoc').textContent = redDoc; $('blueDoc').textContent = blueDoc; log.rep = null; log.dirty = true; dirty = true;
   }
-  function setRep(r, mode, keepView) { rep = r; scene = null; setupGlobe(); fresh(mode, r.meta && r.meta.red ? '· ' + r.meta.red : '', r.meta && r.meta.blue ? '· ' + r.meta.blue : ''); if (!keepView) resetView(); updateHud(); }
+  function introFor(r) { // match-start intro: live matches are numbered from the all-time tally, replays by their place in the list
+    const m = r.meta || {}, nm = m.names || {}, sel = $('matchSel'), tot = +($('seriesMatches') || {}).textContent;
+    const label = r.live ? (tot >= 0 ? 'MATCH ' + (tot + 1) : 'LIVE MATCH') : sel && sel.selectedIndex >= 0 && sel.options.length > 1 ? 'GAME ' + (sel.selectedIndex + 1) + '/' + sel.options.length : 'SEED ' + m.seed;
+    FX.intro({ label, red: nm.red || m.red, blue: nm.blue || m.blue });
+  }
+  function setRep(r, mode, keepView) { rep = r; scene = null; setupGlobe(); if (!keepView) introFor(r); fresh(mode, r.meta && r.meta.red ? '· ' + r.meta.red : '', r.meta && r.meta.blue ? '· ' + r.meta.blue : ''); if (!keepView) resetView(); updateHud(); }
   function setScene(s, mode) { scene = s; rep = null; setupGlobe(); fresh(mode, '', ''); resetView(); updateHud(); }
 
   // ---- action log (scrollable, filterable, hover/tap highlights) ----
@@ -236,17 +242,17 @@
 
   // ---- HUD ----
   function pct(x) { return Math.round(x * 1000) / 10 + '%'; }
-  function setBanner(title, sub, color) { const b = $('banner'); if (!title) { b.classList.add('hidden'); return; } b.classList.remove('hidden'); $('bannerT').textContent = title; $('bannerS').textContent = sub || ''; b.style.color = color; }
+  function setBanner(title, sub, color, kind, p) { FX.banner(title ? { kind: kind || 'win', title, sub, color, p } : null); } // fx.js shows it as a card for a moment, then a pill along the bottom edge: the map stays clear
   function updateHud() {
     const n = count(); $('scrub').max = Math.max(0, n - 1); $('scrub').value = fi; $('pos').textContent = n ? (fi + 1) + '/' + n : '';
     if (rep && rep.frames[fi]) {
       const f = rep.frames[fi], s = f.stats; $('turn').textContent = 'T' + f.turn;
-      $('redDc').textContent = s.red.dcs; $('blueDc').textContent = s.blue.dcs;
+      FX.num($('redDc'), s.red.dcs); FX.num($('blueDc'), s.blue.dcs);
       const row = (x) => 'land ' + pct(x.terr) + ' · bots ' + x.bots + '\nunits ' + x.units + ' · ₵' + Math.round(x.credits * 10) / 10 + ' · 🚀' + x.missiles + (x.forts != null ? ' · 🧱' + x.forts : '') + (x.disrupted ? ' · ⚠ disrupted' : '');
       $('redRow').textContent = row(s.red); $('blueRow').textContent = row(s.blue);
       $('terrRed').style.width = pct(s.red.terr); $('terrBlue').style.width = pct(s.blue.terr);
       if (f.winner) setBanner(f.winner === 'draw' ? 'DRAW' : f.winner.toUpperCase() + ' WINS', f.reason + ' · turn ' + f.turn, f.winner === 'red' ? 'var(--red)' : f.winner === 'blue' ? 'var(--blue)' : 'var(--gold)');
-      else if (f.wall) setBanner('BUILD PHASE', 'wall closed · ' + (f.buildLeft != null ? f.buildLeft + 's left' : 'building') + ' · each side builds its half', 'var(--gold)');
+      else if (f.wall) { if (!rep._bt) rep._bt = Math.max(30, ...rep.frames.slice(0, 8).map((x) => x.buildLeft || 0)); setBanner('BUILD PHASE', 'wall closed · ' + (f.buildLeft != null ? f.buildLeft + 's left' : 'building') + ' · each side builds its half', 'var(--gold)', 'build', f.buildLeft != null ? f.buildLeft / rep._bt : null); }
       else setBanner(null);
     } else if (scene) {
       const st = scene.steps[fi]; const ns = Object.values(st.nodes); const c = (t) => ns.filter((x) => x.team === t).length;
@@ -268,7 +274,7 @@
   function pauseUi() { playing = false; $('play').textContent = '▶'; }
   function playUi() { playing = true; $('play').textContent = '⏸'; }
   const go = (k) => { fi = Math.max(0, Math.min(count() - 1, k)); anim = 1; updateHud(); };
-  function step(d) { pauseUi(); const n = fi + d; if (n < 0 || n > count() - 1) return; fi = n; anim = 0; updateHud(); }
+  function step(d) { pauseUi(); const n = fi + d; if (n < 0 || n > count() - 1) return; tweenFrom = d > 0 ? fi : -1; fi = n; anim = 0; updateHud(); }
   function jumpLive() { while (pending.length) drainOne(); go(count() - 1); if (rep && rep.live) playUi(); }
   $('play').onclick = () => { if (playing) pauseUi(); else playUi(); };
   $('play').textContent = '⏸';
@@ -306,15 +312,25 @@
     }
     ctx.restore();
   }
-  let caughtAt = 0;
+  let caughtAt = 0, tweenFrom = -1, nextShown = false;
+  const SHAKE_AT = { missile: 0.9, battle: 0.35, trap: 0.25, fortdown: 0.25, breach: 0.3, capture: 0.2, flip: 0.2 }, SHAKE_W = { missile: 1.6, battle: 0.15, trap: 1.6, fortdown: 2.2, breach: 1.2, capture: 0.8, flip: 0.8 };
+  function shakeOf(f, a) { // screen shake: decays over ~30% of a turn after each impact; none with prefers-reduced-motion
+    if (a >= 1 || !f.events || !f.events.length || FX.reduced()) return null;
+    let amp = 0; for (const e of f.events) { const t0 = SHAKE_AT[e.k]; if (t0 == null || a < t0) continue; const k = 1 - (a - t0) / 0.3; if (k > 0) amp += SHAKE_W[e.k] * k; }
+    amp = Math.min(amp, 3.2); if (amp < 0.35) return null; const s = amp * dpr() * (cv.width > 900 ? 1 : 0.75);
+    return [Math.sin(clock * 91) * s, Math.cos(clock * 77) * s];
+  }
   function frameLoop(now) {
     const dt = Math.min(250, now - last); last = now; clock += dt / 1000;
     const n = count();
     if (n) {
       if (anim < 1) { anim += (dt * speed) / TURN_MS; dirty = true; if (anim >= 1) anim = 1; }
-      if (anim >= 1 && playing && fi < n - 1) { fi++; anim = 0; updateHud(); }
+      if (anim >= 1 && playing && fi < n - 1) { tweenFrom = fi; fi++; anim = 0; updateHud(); }
       // live: only move on to the next match once this one has been watched to its end
       if (pending.length && rep && rep.live && fi >= n - 1 && anim >= 1) { if (!caughtAt) caughtAt = now; if (!rep.ended || now - caughtAt > 6000) { drainOne(); caughtAt = 0; } } else caughtAt = 0;
+      // live: tell the result pill how long until the next match (the 6 s hold above), so the wait is visible without covering the map
+      if (rep && rep.live && rep.ended && fi >= n - 1 && anim >= 1) { nextShown = true; FX.next({ ms: pending.length ? Math.max(0, 6000 - (caughtAt ? now - caughtAt : 0)) : 1, total: 6000, waiting: !pending.length }); }
+      else if (nextShown) { nextShown = false; FX.next(null); }
     }
     const settled = now > gestureUntil; if (settled !== wasSettled) { wasSettled = settled; dirty = true; }
     const hl = hlHover || hlPin; if (hl) dirty = true; if (scene) dirty = true;
@@ -324,7 +340,12 @@
       if (rep && rep.frames[fi] && isGlobe()) { // globe: highlights are tinted cells and rings drawn by the globe itself
         const hl = [hoverT >= 0 && pinT < 0 ? hoverT : -1, pinT].filter((t) => t >= 0), lh = hlHover || hlPin;
         globe.draw(rep, fi, Math.min(1, anim), { highlight: hl, rings: lh ? lh.tiles : [], trapView: F.trapView });
-      } else if (rep && rep.frames[fi]) { const L = R.draw(ctx, rep, fi, rect, Math.min(1, anim), { labels: cv.width > 900 || view.z > 2, view, cw: cv.width, ch: cv.height, settled, trapView: F.trapView }); drawHighlights(L); }
+      } else if (rep && rep.frames[fi]) {
+        const a = Math.min(1, anim), sk = settled ? shakeOf(rep.frames[fi], a) : null; // big hits nudge the whole map for a moment
+        if (sk) { ctx.save(); ctx.translate(sk[0], sk[1]); }
+        const L = R.draw(ctx, rep, fi, rect, a, { labels: cv.width > 900 || view.z > 2, view, cw: cv.width, ch: cv.height, settled, trapView: F.trapView, prev: tweenFrom === fi - 1 && fi > 0 && !FX.reduced() ? rep.frames[fi - 1] : null }); drawHighlights(L);
+        if (sk) ctx.restore();
+      }
       else if (scene) { ctx.save(); ctx.translate(view.px, view.py); ctx.scale(view.z, view.z); RG.draw(ctx, scene, fi, { x: 0, y: 0, w: cv.width, h: cv.height }, Math.min(1, anim), clock); ctx.restore(); }
       else { ctx.fillStyle = '#8BA3B8'; ctx.font = (16 * d) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Waiting for a match…', cv.width / 2, cv.height / 2); }
     }
