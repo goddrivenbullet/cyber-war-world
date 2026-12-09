@@ -1,0 +1,7 @@
+cyber vs cyber       n=20  mirror   red-side 40%  homeA 60%  red(as generated) 50%  draws 0  elim 100%  breaker 15%  avgT 65  102.5ms/turn  {"elimination":20}
+cyber vs ground      n=20  cyber 55%  red-side 55%  homeA 65%  red(as generated) 70%  draws 0  elim 100%  breaker 10%  avgT 74  87.3ms/turn  {"elimination":20}
+cyber vs balanced    n=20  cyber 40%  red-side 50%  homeA 60%  red(as generated) 60%  draws 0  elim 100%  breaker 15%  avgT 78  102ms/turn  {"elimination":20}
+ground vs ground     n=20  mirror   red-side 55%  homeA 45%  red(as generated) 50%  draws 0  elim 100%  breaker 30%  avgT 100  89.3ms/turn  {"elimination":20}
+ground vs balanced   n=20  ground 55%  red-side 55%  homeA 55%  red(as generated) 60%  draws 0  elim 100%  breaker 10%  avgT 74  88.8ms/turn  {"elimination":20}
+balanced vs balanced n=20  mirror   red-side 40%  homeA 50%  red(as generated) 40%  draws 0  elim 100%  breaker 10%  avgT 80  101.8ms/turn  {"elimination":20}
+ALL n=120  elimination 100%  breaker activated in 15%  avg turns 79  anomalies 0

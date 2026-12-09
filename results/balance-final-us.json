@@ -1,0 +1,125 @@
+{
+  "n": 40,
+  "depth": 2,
+  "kind": "us",
+  "size": 40,
+  "rows": [
+    {
+      "pair": "cyber vs cyber",
+      "games": 40,
+      "draws": 0,
+      "redWins": 21,
+      "blueWins": 19,
+      "firstPct": null,
+      "redPct": 53,
+      "homeAPct": 53,
+      "avgTurns": 79,
+      "reasons": {
+        "elimination": 40
+      },
+      "elimPct": 100,
+      "breakerPct": 10,
+      "msPerTurn": 57.2
+    },
+    {
+      "pair": "cyber vs ground",
+      "games": 40,
+      "cyber_wins": 24,
+      "ground_wins": 16,
+      "draws": 0,
+      "redWins": 20,
+      "blueWins": 20,
+      "firstPct": 60,
+      "redPct": 50,
+      "homeAPct": 55,
+      "avgTurns": 85,
+      "reasons": {
+        "elimination": 40
+      },
+      "elimPct": 100,
+      "breakerPct": 18,
+      "msPerTurn": 47.7
+    },
+    {
+      "pair": "cyber vs balanced",
+      "games": 40,
+      "cyber_wins": 20,
+      "balanced_wins": 20,
+      "draws": 0,
+      "redWins": 20,
+      "blueWins": 20,
+      "firstPct": 50,
+      "redPct": 50,
+      "homeAPct": 45,
+      "avgTurns": 95,
+      "reasons": {
+        "elimination": 40
+      },
+      "elimPct": 100,
+      "breakerPct": 35,
+      "msPerTurn": 53.9
+    },
+    {
+      "pair": "ground vs ground",
+      "games": 40,
+      "draws": 0,
+      "redWins": 21,
+      "blueWins": 19,
+      "firstPct": null,
+      "redPct": 53,
+      "homeAPct": 43,
+      "avgTurns": 105,
+      "reasons": {
+        "elimination": 40
+      },
+      "elimPct": 100,
+      "breakerPct": 45,
+      "msPerTurn": 48.1
+    },
+    {
+      "pair": "ground vs balanced",
+      "games": 40,
+      "ground_wins": 21,
+      "balanced_wins": 19,
+      "draws": 0,
+      "redWins": 23,
+      "blueWins": 17,
+      "firstPct": 53,
+      "redPct": 58,
+      "homeAPct": 33,
+      "avgTurns": 102,
+      "reasons": {
+        "elimination": 40
+      },
+      "elimPct": 100,
+      "breakerPct": 25,
+      "msPerTurn": 52.9
+    },
+    {
+      "pair": "balanced vs balanced",
+      "games": 40,
+      "draws": 0,
+      "redWins": 16,
+      "blueWins": 24,
+      "firstPct": null,
+      "redPct": 40,
+      "homeAPct": 50,
+      "avgTurns": 78,
+      "reasons": {
+        "elimination": 40
+      },
+      "elimPct": 100,
+      "breakerPct": 13,
+      "msPerTurn": 49.9
+    },
+    {
+      "total": {
+        "games": 240,
+        "elimPct": 100,
+        "breakerPct": 24.2,
+        "avgTurns": 90,
+        "anomalies": 0
+      }
+    }
+  ]
+}

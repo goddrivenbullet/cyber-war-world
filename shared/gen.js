@@ -53,6 +53,9 @@ function generateMap(opts = {}) {
   const params = { landRatio: clampN(opts.landRatio, 0.35, 0.75, 0.5), roughness: clampN(opts.roughness, 0.3, 1.6, 1), zetaOffset: Math.floor(clampN(opts.zetaOffset, 0, 900, 0)),
     dcCount: opts.dcCount ? Math.floor(clampN(opts.dcCount, 5, 61, 9)) : 0 };
   const m = genFractal(size, seed, { ...opts, dcCount: params.dcCount, params, planet: kind === 'planet' });
+  // Generated worlds are not symmetric, so one end can be the better homeland. Which colour gets which end is
+  // a seeded coin flip, so no colour is tied to the stronger end (balance batches also swap homes explicitly).
+  if (zetaRng(seed, 4242)() < 0.5) { for (const d of m.dcs) if (d.home) d.home = d.home === 'red' ? 'blue' : 'red'; m.homeRegions = { red: m.homeRegions.blue, blue: m.homeRegions.red }; }
   m.params = { size, seed, ...params, dcCount: m.dcs.length };
   // Planet: a whole-world map (equirectangular strip, no edge falloff); hexes are Earth's
   // circumference / width across, so movement in km/day takes proportionally more turns.
@@ -173,10 +176,22 @@ function genFractal(W, seed, opts) {
     const capital = WHEEL.prime_live_spokes.includes(spoke) && tz / ZETA_ZEROS[nZ - 1] <= wheel.rings[0];
     dcs.push({ name: (capital ? 'Capital ' : 'DC-') + String(dcs.length + 1).padStart(2, '0'), t, home: null, zero: n, spoke, capital }); terrain[t] = 'u';
   }
-  const byX = [...dcs].sort((a, b) => center(W, a.t)[0] - center(W, b.t)[0]);
+  // Homelands: the two ends of the axis (0-150 degrees) that makes the start fairest: neutral datacenters
+  // split evenly by which homeland is nearer, and equal summed distance to them (the world itself is not symmetric).
   const nHome = Math.max(2, Math.round(dcs.length / 4));
-  byX.slice(0, nHome).forEach((d) => (d.home = 'red'));
-  byX.slice(-nHome).forEach((d) => (d.home = 'blue'));
+  let bestAxis = null;
+  for (let deg = 0; deg < 180; deg += 30) {
+    const a = deg * Math.PI / 180, proj = (d) => { const [x, y] = center(W, d.t); return x * Math.cos(a) + y * Math.sin(a); };
+    const order = [...dcs].sort((p, q) => proj(p) - proj(q) || p.t - q.t);
+    const A = order.slice(0, nHome), B = order.slice(-nHome), mid = order.slice(nHome, order.length - nHome);
+    const near = (set, d) => Math.min(...set.map((h) => dist(W, h.t, d.t)));
+    let diffN = 0, diffD = 0; for (const d of mid) { const da = near(A, d), db = near(B, d); diffN += Math.sign(db - da); diffD += db - da; }
+    const spread = Math.min(...A.map((h) => near(B, h)));
+    const score = Math.abs(diffN) * 3 + Math.abs(diffD) / Math.max(1, mid.length) - (deg === 0 ? 0.5 : 0) - Math.min(spread, W) * 0.02; // prefer far-apart homelands; west-east on ties
+    if (!bestAxis || score < bestAxis.score - 1e-9) bestAxis = { score, A, B };
+  }
+  bestAxis.A.forEach((d) => (d.home = 'red'));
+  bestAxis.B.forEach((d) => (d.home = 'blue'));
   const homeRegions = { red: [...new Set(dcs.filter((d) => d.home === 'red').map((d) => region[d.t]))], blue: [...new Set(dcs.filter((d) => d.home === 'blue').map((d) => region[d.t]))] };
   homeRegions.blue = homeRegions.blue.filter((r) => !homeRegions.red.includes(r));
   return finish({ kind: 'fractal', W, H, seed, terrain, region, regionNames, dcs, homeRegions, wheel });

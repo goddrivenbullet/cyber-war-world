@@ -23,12 +23,15 @@ const DC_FW = 20, DC_FW_STEP = 10, IDS_MAX = 3;
 // maxTurns is only an anti-infinite-loop ceiling (TURN_CEILING, default 5000) that logs an anomaly.
 const RULES = { maxTurns: BK.CEILING, breaker: BK.BRK, missileEvery: 4, missileCap: 3, botBase: 4, botSqrt: 2.5, botCap: 14, cyberCellCap: 4, maxProjects: 1, orbitDecay: 0.15 };
 
+// Initiative alternates every turn; the seed's parity picks who starts, `initFlip` hands it to the other side
+// (a full colour swap of a match = swapHomes map + initFlip).
+function firstSide(st) { return (st.turn + (st.seed & 1) + (st.initFlip | 0)) % 2 ? 'red' : 'blue'; }
 function newGame(map, opts = {}) {
   prepareMap(map);
   const owner = new Array(map.W * map.H).fill(0);
   for (const s of SIDES) for (const r of map.homeRegions[s]) for (const t of map._prep.regionTiles[r] || []) owner[t] = SIDE_ID[s];
   const st = {
-    seed: (opts.seed ?? map.seed) >>> 0, turn: 0, maxTurns: opts.maxTurns || RULES.maxTurns, prog: 0,
+    seed: (opts.seed ?? map.seed) >>> 0, turn: 0, maxTurns: opts.maxTurns || RULES.maxTurns, prog: 0, initFlip: opts.initFlip ? 1 : 0,
     owner, units: [], nextId: 1, winner: null, reason: null, lastAct: 0, act: 0, lost: { red: { hack: 0, seize: 0 }, blue: { hack: 0, seize: 0 } },
     dcs: map.dcs.map((d) => { const fw = d.home ? DC_FW : d.capital ? 20 : 12; return { owner: d.home ? SIDE_ID[d.home] : 0, fw, fwMax: fw + (d.capital ? 10 : 0), ids: (d.home ? 1 : 0) + (d.capital ? 1 : 0), blackout: 0 }; }),
     sides: {}, events: [], log: [],
@@ -105,7 +108,7 @@ function visibility(st, map, side) {
 function sideView(st, map, side) {
   const vis = visibility(st, map, side);
   return {
-    side, turn: st.turn, maxTurns: st.maxTurns, seed: st.seed, owner: st.owner.slice(), winner: st.winner, breaker: st.brk ? { ...st.brk, terr: { ...st.brk.terr } } : null, prog: st.prog || 0,
+    side, turn: st.turn, maxTurns: st.maxTurns, seed: st.seed, initFlip: st.initFlip | 0, owner: st.owner.slice(), winner: st.winner, breaker: st.brk ? { ...st.brk, terr: { ...st.brk.terr } } : null, prog: st.prog || 0,
     units: st.units.filter((u) => u.hp > 0 && (u.side === side || vis[u.t])).map((u) => ({ ...u })),
     dcs: st.dcs.map((d, i) => (d.owner === SIDE_ID[side] || vis[map.dcs[i].t] ? { ...d } : { owner: d.owner, fw: null, fwMax: null, ids: null, blackout: 0 })),
     me: { ...st.sides[side], bots: botCapacity(st, side) },
@@ -122,7 +125,7 @@ function libView(st, side, vis) {
   return { [side]: st.lib ? st.lib[side] : DZ.baseLibrary(), [foe]: { ...DZ.baseLibrary(), ...seen } };
 }
 function stateFromView(view) {
-  const st = { seed: view.seed, turn: view.turn, maxTurns: view.maxTurns, prog: view.prog || 0, brk: view.breaker ? { ...view.breaker, terr: { ...view.breaker.terr } } : null, owner: view.owner.slice(), units: view.units.map((u) => ({ ...u })),
+  const st = { seed: view.seed, initFlip: view.initFlip | 0, turn: view.turn, maxTurns: view.maxTurns, prog: view.prog || 0, brk: view.breaker ? { ...view.breaker, terr: { ...view.breaker.terr } } : null, owner: view.owner.slice(), units: view.units.map((u) => ({ ...u })),
     nextId: 1e6, winner: null, reason: null, events: [], log: [], sides: {}, lastAct: view.turn, act: 0, lost: { red: { hack: 0, seize: 0 }, blue: { hack: 0, seize: 0 } },
     dcs: view.dcs.map((d) => ({ owner: d.owner, fw: d.fw ?? 15, fwMax: d.fwMax ?? 20, ids: d.ids ?? 1, blackout: d.blackout || 0 })) };
   st.sides[view.side] = { ...view.me };
@@ -250,7 +253,7 @@ function resolveTurn(st, map, orders) {
     const b = Math.min(c.bots | 0, budget[s]); if (b <= 0) continue; budget[s] -= b;
     hacks.push({ side: s, ...c, bots: b });
   }
-  for (const h of hacks.sort((a, b) => (a.side === b.side ? 0 : a.side === ((st.turn + (st.seed & 1)) % 2 ? 'red' : 'blue') ? -1 : 1))) {
+  for (const h of hacks.sort((a, b) => (a.side === b.side ? 0 : a.side === firstSide(st) ? -1 : 1))) {
     const s = h.side, foe = OTHER[s];
     const src = nearestOwnDc(st, map, s, h.dc != null ? map.dcs[h.dc]?.t : null);
     if (h.op === 'hack') {
@@ -285,7 +288,7 @@ function resolveTurn(st, map, orders) {
   }
 
   // 2) Missile strikes (stockpile) — precision fires on a visible tile.
-  const init = (st.turn + (st.seed & 1)) % 2 ? ['red', 'blue'] : ['blue', 'red']; // same alternating initiative as movement
+  const init = firstSide(st) === 'red' ? ['red', 'blue'] : ['blue', 'red']; // same alternating initiative as movement
   for (const s of init) for (const m of O[s].strikes || []) {
     if (st.sides[s].missiles <= 0) break;
     st.sides[s].missiles--;
@@ -301,7 +304,7 @@ function resolveTurn(st, map, orders) {
   // 3) Movement & combat, interleaved red/blue (initiative alternates each turn).
   const hk = hexKmOf(map);
   const occ = new Map(); for (const u of st.units) if (spec(st, u).ground) occ.set(u.t, u);
-  const first = (st.turn + (st.seed & 1)) % 2 ? 'red' : 'blue'; // initiative alternates; seed picks who starts
+  const first = firstSide(st); // initiative alternates; seed (or initFlip) picks who starts
   const queues = { red: (O.red.moves || []).slice(), blue: (O.blue.moves || []).slice() };
   const moved = new Set();
   const byId = new Map(); for (const u of st.units) byId.set(u.side + u.id, u);
@@ -524,5 +527,5 @@ function frame(st, map) {
     brk: st.brk && st.brk.level ? [st.brk.level, map._prep.zoneC, st.brk.zoneR] : 0 };
 }
 
-module.exports = { spec, penFactor, hexKmOf, RULES, actCount, alive, SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,
+module.exports = { firstSide, spec, penFactor, hexKmOf, RULES, actCount, alive, SIDES, SIDE_ID, OTHER, UNIT, TERRAIN, RULES, newGame, resolveTurn, sideView, stateFromView, clone, visibility, supplyMap,
   pathTo, groundAt, dcCount, territory, botCapacity, score, stats, frame, checkWin, nearestOwnDc };

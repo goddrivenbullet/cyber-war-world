@@ -42,3 +42,14 @@ test('colour symmetry: swapping both sides at every turn gives mirrored orders a
   }
   assert.ok(agree / checks > 0.85, `orders agree after colour swap ${agree}/${checks}`);
 });
+
+test('full colour swap (swapped homelands + swapped initiative) mirrors the winner: no colour lean in the rules', () => {
+  const { runMatch } = require('../shared/match');
+  let mirrored = 0; const seeds = [2, 3, 5, 6];
+  for (const seed of seeds) {
+    const a = runMatch({ kind: 'fractal', size: 30, seed, red: 'balanced', blue: 'balanced', depth: 1, record: false });
+    const b = runMatch({ kind: 'fractal', size: 30, seed, red: 'balanced', blue: 'balanced', depth: 1, record: false, mapParams: { swapHomes: true }, initFlip: true });
+    if (a.winner !== b.winner) mirrored++;
+  }
+  assert.ok(mirrored >= seeds.length - 1, `mirrored ${mirrored}/${seeds.length}`);
+});

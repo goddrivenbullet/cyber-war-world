@@ -7,7 +7,7 @@ const { generateMap } = require('./gen');
 
 function runMatch(opts = {}) {
   const map = opts.map || generateMap({ kind: opts.kind || 'us', size: opts.size, seed: opts.seed ?? 1, dcCount: opts.dcCount, ...(opts.mapParams || {}) });
-  const st = R.newGame(map, { seed: opts.seed ?? 1, maxTurns: opts.maxTurns });
+  const st = R.newGame(map, { seed: opts.seed ?? 1, maxTurns: opts.maxTurns, initFlip: opts.initFlip });
   const cfg = { red: { doctrine: opts.red || 'cyber', depth: opts.depth ?? 2, memory: opts.memory && opts.memory.red }, blue: { doctrine: opts.blue || 'ground', depth: opts.depth ?? 2, memory: opts.memory && opts.memory.blue } };
   const frames = [R.frame(st, map)];
   const plans = [];

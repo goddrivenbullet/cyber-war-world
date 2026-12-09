@@ -11,8 +11,8 @@ const P = require('./physics');
 // Doctrines tuned with tools/balance.js (heuristics only): every pairing lands ~40-60% with
 // colours swapped. Differences are trade-offs, not strict upgrades.
 const DOCTRINES = {
-  cyber: { name: 'cyber', offense: 0.55, mix: { inf: 0.42, armor: 0.33, drone: 0.25 }, upgrades: 0.3, wDc: 1.2, wTerr: 0.9, disruptBias: 0.25 },
-  ground: { name: 'ground', offense: 0.36, mix: { inf: 0.45, armor: 0.42, drone: 0.13 }, upgrades: 0.28, wDc: 1.1, wTerr: 1.15, disruptBias: 0.1 },
+  cyber: { name: 'cyber', offense: 0.55, mix: { inf: 0.43, armor: 0.36, drone: 0.21 }, upgrades: 0.3, wDc: 1.2, wTerr: 0.9, disruptBias: 0.25 },
+  ground: { name: 'ground', offense: 0.36, mix: { inf: 0.45, armor: 0.39, drone: 0.16 }, upgrades: 0.28, wDc: 1.1, wTerr: 1.15, disruptBias: 0.1 },
   balanced: { name: 'balanced', offense: 0.6, mix: { inf: 0.45, armor: 0.35, drone: 0.2 }, upgrades: 0.25, wDc: 1.2, wTerr: 0.9, disruptBias: 0.2 },
 };
 
