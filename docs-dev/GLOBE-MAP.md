@@ -8,10 +8,10 @@ Each Warfront match plays on a bigger field that curves more, ending on a whole 
 | Stage | Shape | curv | Field | Cells | Unit cap / side | Start credits |
 |---|---|---|---|---|---|---|
 | 1 | Curved band (arch, no wrap, horizon-limited sight) | 0.25 | 50x50 | 2,500 | 150 | 40 |
-| 2 | Deep curve | 0.6 | 60x60 | 3,600 | ~165 | ~44 |
-| 3 | Cylinder, wraps east-west (two fronts: centre wall + seam) | 1 | 72x72 | 5,184 | ~180 | ~48 |
-| 4 | Globe: icosahedral Goldberg hex grid, 12 pentagons, f=24 | 2 | - | 5,762 | ~185 | ~49 |
-| 5 | Full globe (cap), f=28 | 2 | - | 7,842 | 200 | ~53 |
+| 2 | Deep curve | 0.6 | 60x60 | 3,600 | 164 | 44 |
+| 3 | Cylinder, wraps east-west (two fronts: centre wall + seam) | 1 | 72x72 | 5,184 | 180 | 48 |
+| 4 | Globe: icosahedral Goldberg hex grid, 12 pentagons, f=24 | 2 | - | 5,762 | 185 | 49 |
+| 5 | Full globe (cap), f=28 | 2 | - | 7,842 | 200 | 53 |
 
 Economy scales with map size (`map.econ`, read via `R.wfOf(map)`): capK = (N/2500)^0.25, unitCap = min(200, 150 capK),
 startCredits = 40 capK, territory income divisor scales with N/capK. The cap at stage 5 is what keeps the per-turn
