@@ -204,7 +204,7 @@ test('published messages: type allowlist and no extra top-level fields', async (
   assert.equal((await t.publish('not json')).status, 422);
   assert.equal(vetPublished(JSON.stringify(HELLO), t.env).error, undefined);
   assert.equal((await t.publish({ ...HELLO, meta: { ...HELLO.meta, red: 'http://x' } })).status, 422);
-  assert.equal((await t.publish({ ...HELLO, meta: { ...HELLO.meta, red: '100.101.102.103' } })).status, 422);
+  assert.equal((await t.publish({ ...HELLO, meta: { ...HELLO.meta, red: '203.0.113.9' } })).status, 422);
 });
 test('a frame whose owner string does not match the current map is refused by the Durable Object', async () => {
   const t = setup(); await t.publish(HELLO);
@@ -286,3 +286,35 @@ test('L4: the join message is cached until the next hello or frame', async () =>
   assert.equal(JSON.parse(t.dobj.joinMessage()).frames.at(-1).turn, 1);
 });
 test('unknown paths 404', async () => { assert.equal((await setup().call('/')).status, 404); });
+
+// ---- R1: unauthenticated publish floods must not starve the real publisher ----
+test('R1: a flood of bad-token POSTs is limited per IP and never causes 429 for a valid-token publish', async () => {
+  const buckets = new Map(), keys = [];
+  const rl = { limit: async ({ key }) => { keys.push(key); const n = (buckets.get(key) || 0) + 1; buckets.set(key, n); return { success: n <= 5 }; } }; // 5 per key
+  const t = setup({ PUBLISH_LIMITER: rl });
+  const bad = [];
+  for (let i = 0; i < 40; i++) bad.push((await t.publish(HELLO, 'z'.repeat(40), { 'cf-connecting-ip': '198.51.100.66' })).status);
+  assert.ok(bad.includes(401) && bad.includes(429), 'bad-token flood: some 401 then 429 for that IP');
+  assert.ok(keys.every((k) => k.startsWith('bad:')), 'bad-token requests only touch per-IP "bad:" buckets: ' + keys.join(','));
+  assert.ok(!keys.includes('publisher'), 'the global publisher bucket was never spent by unauthenticated requests');
+  const good = await t.publish(HELLO, TOKEN, { 'cf-connecting-ip': '203.0.113.50' });
+  assert.equal(good.status, 200, 'the real publisher still gets through');
+  // a second attacker IP gets its own bucket
+  const other = await t.publish(HELLO, 'y'.repeat(40), { 'cf-connecting-ip': '198.51.100.67' });
+  assert.equal(other.status, 401);
+  // and the global limit still applies to authenticated publishes
+  const codes = []; for (let i = 0; i < 8; i++) codes.push((await t.publish(FRAME(i + 1))).status);
+  assert.ok(codes.includes(429), 'authenticated publishes are still globally limited');
+});
+
+test('R3: a published message carrying an integer-IPv4-sized number is refused by the Worker (422) and never broadcast', async () => {
+  const t = setup(); await t.connect();
+  const IP = 1683351328;
+  for (const msg of [
+    { type: 'frame', frame: { turn: 1, owner: '1002', events: [{ k: 'battle', from: IP }] } },
+    { type: 'frame', frame: { turn: 1, owner: '1002', events: [{ k: 'battle', t: IP }] } },
+    { ...HELLO, meta: { ...HELLO.meta, seed: IP } },
+  ]) { const r = await t.publish(msg); assert.equal(r.status, 422); }
+  assert.equal(t.sockets[0].sent.length, 0);
+  assert.equal((await t.publish(HELLO)).status, 200, 'normal numbers still pass');
+});

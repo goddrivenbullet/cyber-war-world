@@ -67,7 +67,7 @@ Nothing below has been run. Do it only after the security review signs off on th
 5. **Protections.**
    * `workers.dev` gets Cloudflare's always-on network DDoS protection. **Bot Fight Mode, WAF rules and zone rate-limiting rules exist only on a zone (custom domain).** For a small beta, workers.dev without a WAF is acceptable here because the edge Rate Limiting bindings, the per-IP limit, the viewer cap, size caps and the kill switches are all in the Worker. Add a custom domain later; then enable **Bot Fight Mode**, keep **DDoS protection** on, add rate-limit rules for `/live` and `/publish`, and add the host to the CSP and to `RELAY_HOST` in the viewer (step 6).
    * Keep **Workers Logs off** (off in wrangler.toml) and **preview URLs** disabled.
-6. **Viewer:** set `RELAY_HOST` in `viewer/public/live-relay.js` to the deployed host (no scheme), **and** put the same host in the `connect-src` of the Content-Security-Policy `<meta>` in `viewer/public/index.html` (`connect-src 'self' https://HOST wss://HOST`). `npm test` fails if the two differ. Rebuild the Pages site (`SITE_OUT=docs node tools/build-site.js --assets-only` with a new `SITE_VERSION`), review, push.
+6. **Viewer:** set `RELAY_HOST` in `viewer/public/live-relay.js` to the deployed host (no scheme), **and** put the same host in the `connect-src` of the Content-Security-Policy `<meta>` in `viewer/public/index.html` (`connect-src 'self' https://HOST wss://HOST`). `npm test` fails if the two differ. **Site-rebuild checklist:** (1) the CSP `<meta>` in `viewer/public/index.html` must be present and its `connect-src` must name only `self` plus the pinned relay host; (2) rebuild the Pages site and `site-out/` (`SITE_OUT=docs node tools/build-site.js --assets-only` with a new `SITE_VERSION`, currently 15); (3) confirm `docs/index.html` and `site-out/index.html` contain the same CSP `<meta>` and the new `?v=`; (4) open `docs/` in a browser and check the console shows no CSP violation and the replay advances; (5) review, push.
 7. **Write the rotation date** next to the Apple Passwords entries (see "Rotation").
 
 ### CPU (which Workers plan)
@@ -107,7 +107,7 @@ The token and the deny words come from the **environment of the publisher proces
 
 ## Kill switches
 
-1. **FEED_ENABLED** — set to `false` in wrangler.toml and `npx wrangler deploy` (or edit the variable in the dashboard). All viewer connects and publishes get 503; `/status` says off.
+1. **FEED_ENABLED** — use the admin endpoint (kill switch 2 below), or set it to `false` in wrangler.toml and redeploy with `npx wrangler deploy`. All viewer connects and publishes get 503; `/status` says off.
 2. **Admin endpoint, from the iPhone** — instant, no deploy; closes every open viewer socket (code 4001), clears the cached map and blocks publishing until re-enabled. The token lives **only in Apple Passwords and this Shortcut**; the desktop and the bots never have it.
 
    Create two Shortcuts on the iPhone (Shortcuts app → +):

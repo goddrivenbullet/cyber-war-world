@@ -15,8 +15,8 @@ test('L6: only the exact pinned host is accepted (not any *.workers.dev), wss on
   assert.equal(L.checkFor('wss://' + HOST.toUpperCase() + '/live', HOST), 'wss://' + HOST + '/live');
   for (const bad of ['wss://other.example.workers.dev/live', 'wss://evil.workers.dev/live', 'wss://' + HOST + '.evil.example/live', 'wss://x' + HOST + '/live', 'ws://' + HOST + '/live', 'https://' + HOST + '/live',
     'wss://' + HOST + '/other', 'wss://' + HOST + '/live?u=1', 'wss://' + HOST + '/live#a', 'wss://u:p@' + HOST + '/live', 'wss://' + HOST + ':8443/live',
-    'wss://100.101.102.103/live', 'wss://box.tail1234.ts.net/live', 'wss://desktop-abc123/live', 'wss://localhost/live', 'javascript:alert(1)', '', null, 42]) assert.equal(L.checkFor(bad, HOST), null, String(bad));
-  for (const badPin of ['', 'localhost', '100.101.102.103', 'box.tail1234.ts.net', 'desktop-abc.example.com', 'a b.example.com', null]) assert.equal(L.checkFor('wss://' + badPin + '/live', badPin), null, 'bad pin ' + badPin);
+    'wss://203.0.113.9/live', 'wss://box.tail1234.ts.net/live', 'wss://desktop-abc123/live', 'wss://localhost/live', 'javascript:alert(1)', '', null, 42]) assert.equal(L.checkFor(bad, HOST), null, String(bad));
+  for (const badPin of ['', 'localhost', '203.0.113.9', 'box.tail1234.ts.net', 'desktop-abc.example.com', 'a b.example.com', null]) assert.equal(L.checkFor('wss://' + badPin + '/live', badPin), null, 'bad pin ' + badPin);
   assert.ok(!/ALLOWED_HOSTS|\\.workers\\.dev\\$/.test(lr), 'no wildcard host list');
 });
 test('the relay host is never taken from the page: no location/query/storage input reaches it', () => {
@@ -70,4 +70,19 @@ test('L6: the desktop viewer server adds ws(s) to its own origin to connect-src 
     assert.deepEqual(cspOf(html)['connect-src'], ["'self'"], 'the static page (Pages build) is plain self');
     const js = await get(port, '/app.js'); assert.equal(js.status, 200);
   } finally { p.kill(); }
+});
+
+test('R4: the Pages site (docs/) and site-out/ carry the same CSP meta as viewer/public/index.html, and the same cache-bust number', () => {
+  const root = path.join(__dirname, '..');
+  const meta = (h) => (/<meta http-equiv="Content-Security-Policy" content="[^"]*">/.exec(h) || [])[0];
+  const want = meta(html); assert.ok(want, 'source page has a CSP');
+  for (const d of ['docs', 'site-out']) {
+    const h = fs.readFileSync(path.join(root, d, 'index.html'), 'utf8');
+    assert.equal(meta(h), want, d + '/index.html CSP equals the source CSP');
+    assert.ok(h.indexOf('Content-Security-Policy') < h.indexOf('<script'), d + ': CSP before any script');
+    assert.ok(fs.existsSync(path.join(root, d, 'live-relay.js')), d + ' ships live-relay.js');
+    const vs = new Set([...h.matchAll(/\?v=(\d+)/g)].map((m) => m[1]));
+    assert.equal(vs.size, 1, d + ' uses one cache-bust number');
+    assert.deepEqual([...vs], [...new Set([...html.matchAll(/\?v=(\d+)/g)].map((m) => m[1]))], d + ' cache-bust equals the source');
+  }
 });

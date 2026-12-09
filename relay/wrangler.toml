@@ -9,7 +9,7 @@ workers_dev = true
 preview_urls = false
 
 [vars]
-# Kill switch #1: set to "false" and redeploy (or edit the variable in the dashboard) to stop the feed everywhere.
+# Kill switch #1: use the admin endpoint (POST /admin/feed?enabled=0), or set to "false" and redeploy, to stop the feed everywhere.
 FEED_ENABLED = "true"
 ALLOWED_ORIGIN = "https://goddrivenbullet.github.io"
 MAX_VIEWERS = "500"
@@ -33,7 +33,7 @@ namespace_id = "1002"
 simple = { limit = 30, period = 60 }
 
 [[ratelimits]]
-name = "PUBLISH_LIMITER" # /publish, one key for the one publisher
+name = "PUBLISH_LIMITER" # /publish. Key "publisher": requests that proved the publish token. Key "bad:<ip hash>": unauthenticated or wrong-token requests, limited per IP so they cannot starve the publisher
 namespace_id = "1003"
 simple = { limit = 300, period = 60 }
 

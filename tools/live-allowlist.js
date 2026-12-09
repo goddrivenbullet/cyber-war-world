@@ -32,12 +32,16 @@ const plainName = (v, n = 32) => {
   const s = raw.replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
   return s && !denyHit(s) ? s : 'Design';
 };
+// R3: numbers can carry data too (an integer IPv4 has up to 10 digits). Game seeds are uint32 in the engine, so a seed is CLAMPED to
+// 0..99999999 (8 digits) instead of passed through; every other number is clamped to its own game range, all below 1e8. scanTree() then
+// rejects any number >= 1e8 (9+ digits) that is still present, in the publisher and in the Worker.
+const NUM_LIMIT = 1e8;
+const seedNum = (v) => (Number.isFinite(v) ? Math.min(NUM_LIMIT - 1, Math.max(0, Math.trunc(v))) : 0);
 const ints = (a, max, lo, hi) => (Array.isArray(a) ? a.slice(0, max).map((x) => int(x, lo, hi)) : []);
 
 // ---- deny checks (run on NFKC-normalised, decoded text; the Worker runs the same list) -------------------------------------------------------
 // No real hostname, tailnet name, address or person name is written here: those come from FEED_DENY_WORDS (required at publisher start-up).
 const DENY = [
-  /\b100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/, // Tailscale CGNAT 100.64.0.0/10
   /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/, // any dotted IPv4
   /\d+(?:\.\d+){2,}/, // any run of digits and dots with two or more dots (IPv4 prefixes, versions)
   /\b0x[0-9a-f]{2,}/i, /\d{9,}/, // hex or integer IPv4 forms
@@ -76,7 +80,8 @@ const MAX_CELLS = 20000;
 function topoOf(t) { if (!t || typeof t !== 'object') return undefined; return { shape: ident(t.shape, 16), curv: num(t.curv, 0, 16), f: int(t.f, 0, 1000), N: int(t.N, 0, MAX_CELLS), stage: int(t.stage, 0, 16) }; }
 function paramsOf(p) {
   if (!p || typeof p !== 'object') return null;
-  const o = {}; for (const k of ['size', 'seed', 'roughness', 'scale', 'curv', 'stage', 'cells', 'landRatio', 'zetaOffset', 'dcCount']) if (Number.isFinite(p[k])) o[k] = p[k];
+  const o = {}; for (const k of ['size', 'seed', 'roughness', 'scale', 'curv', 'stage', 'cells', 'landRatio', 'zetaOffset', 'dcCount']) if (Number.isFinite(p[k])) o[k] = num(p[k], 0, 1e6);
+  if ('seed' in o) o.seed = seedNum(p.seed);
   if (ident(p.shape, 16)) o.shape = p.shape; return o;
 }
 function wheelOf(w) {
@@ -96,10 +101,10 @@ function mapOf(m) {
   const terrain = typeof m.terrain === 'string' && m.terrain.length === n && /^[.pfmdu]*$/.test(m.terrain) ? m.terrain : null;
   if (!terrain) throw new Error('map terrain missing or malformed');
   const out = {
-    kind: ident(m.kind, 16), params: paramsOf(m.params), W, H, seed: Number.isFinite(m.seed) ? m.seed : 0, terrain,
+    kind: ident(m.kind, 16), params: paramsOf(m.params), W, H, seed: seedNum(m.seed), terrain,
     region: ints(m.region, n, -1, 65535),
     regionNames: Array.isArray(m.regionNames) ? m.regionNames.slice(0, 4096).map((x) => word(x, 40) || '') : [],
-    dcs: Array.isArray(m.dcs) ? m.dcs.slice(0, 512).map((d) => ({ name: word(d && d.name, 40) || 'Datacenter', t: int(d && d.t, 0, n - 1), home: side(d && d.home), ...(d && d.capital ? { capital: true } : {}), ...(d && d.built ? { built: int(d.built, 0, 1e6) } : {}), ...(d && Number.isFinite(d.zero) ? { zero: d.zero } : {}), ...(d && Number.isFinite(d.spoke) ? { spoke: d.spoke } : {}) })) : [],
+    dcs: Array.isArray(m.dcs) ? m.dcs.slice(0, 512).map((d) => ({ name: word(d && d.name, 40) || 'Datacenter', t: int(d && d.t, 0, n - 1), home: side(d && d.home), ...(d && d.capital ? { capital: true } : {}), ...(d && d.built ? { built: int(d.built, 0, 1e6) } : {}), ...(d && Number.isFinite(d.zero) ? { zero: num(d.zero, 0, 1e6) } : {}), ...(d && Number.isFinite(d.spoke) ? { spoke: num(d.spoke, 0, 1e6) } : {}) })) : [],
     landCount: int(m.landCount, 0, n), homeRegions: { red: ints(m.homeRegions && m.homeRegions.red, 4096, 0, 65535), blue: ints(m.homeRegions && m.homeRegions.blue, 4096, 0, 65535) },
     wheel: wheelOf(m.wheel), wall: wallOf(m.wall), hexKm: m.hexKm == null ? null : num(m.hexKm, 0, 10000),
   };
@@ -108,7 +113,7 @@ function mapOf(m) {
 }
 
 // ---- match meta ----
-const optNum = (v) => (Number.isFinite(v) ? v : undefined);
+const optNum = (v) => (Number.isFinite(v) ? num(v, 0, 1e6) : undefined);
 function cardSide(s) { s = s && typeof s === 'object' ? s : {}; return { name: word(s.name, 60), short: word(s.short, 24), strength: optNum(s.strength) }; }
 function scenarioOf(c) {
   if (!c || typeof c !== 'object') return undefined;
@@ -121,7 +126,7 @@ function metaOf(m) {
   m = m && typeof m === 'object' ? m : {};
   const t = m.topo && typeof m.topo === 'object' ? { shape: ident(m.topo.shape, 16), stage: m.topo.stage == null ? null : int(m.topo.stage, 0, 16), curv: num(m.topo.curv, 0, 16), cells: int(m.topo.cells, 0, MAX_CELLS), size: int(m.topo.size, 0, 4096), unitCap: int(m.topo.unitCap, 0, 100000) } : undefined;
   const names = m.names && typeof m.names === 'object' ? { red: word(m.names.red) || 'Red', blue: word(m.names.blue) || 'Blue' } : undefined;
-  return { wall: bool(m.wall), fortify: bool(m.fortify), matchId: ident(m.matchId, 40), seed: Number.isFinite(m.seed) ? m.seed : 0, kind: ident(m.kind, 16), size: int(m.size, 0, 4096),
+  return { wall: bool(m.wall), fortify: bool(m.fortify), matchId: ident(m.matchId, 40), seed: seedNum(m.seed), kind: ident(m.kind, 16), size: int(m.size, 0, 4096),
     topo: t, scenario: scenarioOf(m.scenario), red: word(m.red) || 'Red', blue: word(m.blue) || 'Blue', names, winner: winner(m.winner), reason: m.reason == null ? null : word(m.reason, 48), turns: int(m.turns, 0, 1e6) };
 }
 
@@ -136,12 +141,17 @@ function eventOf(e) {
   if (!e || typeof e !== 'object' || !EVENT_KINDS.has(e.k)) return null;
   const o = { k: e.k };
   if (side(e.side)) o.side = e.side;
-  for (const k of EV_NUM) if (Number.isFinite(e[k]) || e[k] === null) o[k] = e[k]; else if (Array.isArray(e[k])) o[k] = ints(e[k], 64, -1, 1e7); else if (k === 'id' && ident(e[k], 32)) o[k] = e[k];
+  for (const k of EV_NUM) {
+    if (Number.isFinite(e[k]) || e[k] === null) { const r = EV_RANGE[k]; o[k] = e[k] === null ? null : num(e[k], r[0], r[1]); }
+    else if (Array.isArray(e[k])) o[k] = ints(e[k], 64, -1, 1e7); else if (k === 'id' && ident(e[k], 32)) o[k] = e[k];
+  }
   for (const k of EV_WORD) { const w = k === 'name' ? plainName(e[k]) : word(e[k], 32); if (w != null && (k !== 'name' || e[k] != null)) o[k] = w; }
   for (const k of EV_BOOL) if (k in e) o[k] = typeof e[k] === 'number' ? (e[k] ? 1 : 0) : bool(e[k]); // keep 0/1 flags as numbers
-  if (side(e.owner)) o.owner = e.owner; else if (Number.isFinite(e.owner)) o.owner = e.owner;
+  if (side(e.owner)) o.owner = e.owner; else if (Number.isFinite(e.owner)) o.owner = num(e.owner, 0, 2);
   return o;
 }
+// Per-field ranges for event numbers (cells are 0..MAX_CELLS = 20000; design.t is a mass in kg, up to ~19 000 in the shipped replays).
+const EV_RANGE = { from: [0, MAX_CELLS], to: [0, MAX_CELLS], t: [0, 1e6], dc: [0, 4096], bots: [0, 1e4], id: [0, 1e7], hp: [0, 1e6], atk: [0, 1e6], kmh: [0, 1e6], cost: [0, 1e6], victim: [0, 1e7] };
 const N3 = '(\\d{1,6}(?:\\.\\d{1,3})?)';
 const DESIGN_LOG = new RegExp('^(RED|BLUE) engineers field (.{1,80}?) \\(([a-z]{1,12}), ' + N3 + ' t, ' + N3 + ' km/h, cost ' + N3 + '\\)$');
 function logOf(lines) { // in-game narrative lines only ("RED army seizes Reno"); anything that is not plain game text is dropped
@@ -161,14 +171,14 @@ function logOf(lines) { // in-game narrative lines only ("RED army seizes Reno")
 function frameOf(f, cells) {
   f = f && typeof f === 'object' ? f : {};
   const owner = typeof f.owner === 'string' && /^[0-9]*$/.test(f.owner) && (!cells || f.owner.length === cells) ? f.owner : '';
-  const units = Array.isArray(f.units) ? f.units.slice(0, 20000).map((u) => (Array.isArray(u) ? [int(u[0], 0, 1e9), u[1] === 2 ? 2 : 1, ident(u[2], 16) || 'inf', int(u[3], 0, MAX_CELLS), num(u[4], 0, 1e4), ident(u[5], 16) || ''] : null)).filter(Boolean) : [];
+  const units = Array.isArray(f.units) ? f.units.slice(0, 20000).map((u) => (Array.isArray(u) ? [int(u[0], 0, 1e7), u[1] === 2 ? 2 : 1, ident(u[2], 16) || 'inf', int(u[3], 0, MAX_CELLS), num(u[4], 0, 1e4), ident(u[5], 16) || ''] : null)).filter(Boolean) : [];
   const dcs = Array.isArray(f.dcs) ? f.dcs.slice(0, 512).map((d) => (Array.isArray(d) ? d.slice(0, 8).map((x) => num(x, -1e6, 1e6)) : [])) : [];
-  const stats = {}; for (const s of SIDES) { const src = (f.stats && f.stats[s]) || {}, o = {}; for (const k of STAT_KEYS) if (Number.isFinite(src[k])) o[k] = src[k]; stats[s] = o; }
+  const stats = {}; for (const s of SIDES) { const src = (f.stats && f.stats[s]) || {}, o = {}; for (const k of STAT_KEYS) if (Number.isFinite(src[k])) o[k] = num(src[k], 0, 1e7); stats[s] = o; }
   const out = { turn: int(f.turn, 0, 1e6), owner, units, dcs, stats, events: Array.isArray(f.events) ? f.events.slice(0, 2000).map(eventOf).filter(Boolean) : [], log: logOf(f.log), winner: winner(f.winner), reason: f.reason == null ? null : word(f.reason, 48) };
   out.brk = Array.isArray(f.brk) ? f.brk.slice(0, 3).map((x) => num(x, -1e6, 1e6)) : 0;
   if (f.wall != null) out.wall = f.wall ? 1 : 0;
   if (f.buildLeft != null) out.buildLeft = int(f.buildLeft, 0, 86400);
-  if (Array.isArray(f.forts)) out.forts = f.forts.slice(0, 4000).map((r) => (Array.isArray(r) ? [int(r[0], 0, 1e9), int(r[1], 0, 2), ident(r[2], 16) || '', int(r[3], 0, MAX_CELLS), num(r[4], 0, 1e4), int(r[5], 0, 1e6), r[6] ? 1 : 0] : null)).filter(Boolean);
+  if (Array.isArray(f.forts)) out.forts = f.forts.slice(0, 4000).map((r) => (Array.isArray(r) ? [int(r[0], 0, 1e7), int(r[1], 0, 2), ident(r[2], 16) || '', int(r[3], 0, MAX_CELLS), num(r[4], 0, 1e4), int(r[5], 0, 1e6), r[6] ? 1 : 0] : null)).filter(Boolean);
   return out;
 }
 
@@ -196,7 +206,7 @@ function scanTree(v, lim = LIM) {
   const walk = (x, depth, key) => {
     if (++nodes > lim.nodes) return 'too many values';
     if (x === null || x === undefined || typeof x === 'boolean') return null;
-    if (typeof x === 'number') return Number.isFinite(x) ? null : 'bad number';
+    if (typeof x === 'number') { if (!Number.isFinite(x)) return 'bad number'; return Math.abs(x) >= NUM_LIMIT ? 'big number' : null; } // R3: 9+ digit integers (integer IPv4 etc.)
     if (typeof x === 'string') {
       if ((key === 'terrain' && /^[.pfmdu]*$/.test(x)) || (key === 'owner' && /^[0-9]*$/.test(x))) return x.length <= lim.inert ? null : 'string too long';
       if (x.length > lim.str) return 'string too long';

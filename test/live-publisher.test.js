@@ -22,9 +22,9 @@ test('allowlist rebuilds every replay without losing what the viewer draws', () 
 });
 test('allowlist drops everything that is not game state', () => {
   const evil = helloOf(rep);
-  evil.meta = { ...evil.meta, host: 'desktop-abc123', logFile: 'C:\\Games\\x.log', prompt: 'You are a commander', show: { online: {} }, red: 'box.tail1234.ts.net', blue: '100.101.102.103' };
+  evil.meta = { ...evil.meta, host: 'desktop-abc123', logFile: 'C:\\Games\\x.log', prompt: 'You are a commander', show: { online: {} }, red: 'box.tail1234.ts.net', blue: '203.0.113.9' };
   evil.map = { ...evil.map, path: '/home/someone/data', regionNames: ['WA', 'http://x.example', '10.0.0.5'], dcs: [{ name: 'Quincy WA', t: 1, home: 'red', secret: 'abc' }] };
-  evil.frames = [{ ...rep.frames[1], debug: { token: 'x' }, log: ['RED army seizes Reno NV', 'engine listening on 100.64.1.2:8080', 'read /workspace/data/replays'], events: [{ k: 'hack', from: 1, dc: 2, side: 'red', ok: true, bots: 3, prompt: 'x' }, { k: 'llm', text: 'system prompt' }] }];
+  evil.frames = [{ ...rep.frames[1], debug: { token: 'x' }, log: ['RED army seizes Reno NV', 'engine listening on 192.168.1.2:8080', 'read /workspace/data/replays'], events: [{ k: 'hack', from: 1, dc: 2, side: 'red', ok: true, bots: 3, prompt: 'x' }, { k: 'llm', text: 'system prompt' }] }];
   const p = A.toPublic(evil, {}), s = A.serialise(p);
   for (const bad of ['desktop-', 'prompt', 'tail1234', '100.101', '/home/', 'http://', '10.0.0.5', 'secret', 'debug', 'llm', '100.64', '/workspace']) assert.ok(!s.includes(bad), 'leaked ' + bad);
   assert.equal(p.meta.red, 'Red'); assert.equal(p.meta.blue, 'Blue');
@@ -35,7 +35,7 @@ test('allowlist drops everything that is not game state', () => {
   assert.equal(A.toPublic({ type: 'show', show: { online: {} } }), null);
 });
 test('the last-chance guard refuses a message that still contains a deny pattern, and extra private words come from env', () => {
-  assert.throws(() => A.serialise({ type: 'frame', frame: { note: 'see 100.100.1.1' } }), { code: 'DENY' });
+  assert.throws(() => A.serialise({ type: 'frame', frame: { note: 'see 192.168.7.7' } }), { code: 'DENY' });
   A.setExtraDeny('Zebulon,Quixote');
   assert.throws(() => A.serialise({ type: 'end', meta: { red: 'zebulon' } }), { code: 'DENY' });
   const p = A.toPublic({ type: 'end', meta: { red: 'Quixote', blue: 'Blue' } }); assert.equal(p.meta.red, 'Red');
@@ -141,7 +141,7 @@ test('M2: bypasses of the old filter are refused (NFKC first, Latin allow set, d
   A.setExtraDeny(DENY + ',desktop-qwerty7');
   const refused = ['ＤＥＳＫＴＯＰ-ＯＤＤＰＮＱＩ', 'ｔｏｋｅｎ', 'ｅｘａｍｐｌｅ．ｃｏｍ', 'example.com', 'foo.bar.net', 'my.host', 'a.io',
     'sams-mac-mini', 'bobs-mac-mini', 'carols-macbook-pro', "Dave's MacBook", "Dave’s MacBook Pro", 'desktop-abc123', 'laptop-xyz9', 'smith-pc', 'kims-iphone',
-    '100 . 84 . 1 . 2', '1 0 0 . 8 4 . 1 . 2', '100.84.1', '1.2.3', '0x64.0x54.0x01.0x02', '1684013058', '100 dot 84 dot 1 dot 2', '100．84．1．2',
+    '192 . 168 . 84 . 2', '1 9 2 . 1 6 8 . 8 4 . 2', '100.84.1', '1.2.3', '0x64.0x54.0x01.0x02', '1684013058', '100 dot 84 dot 1 dot 2', '100．84．1．2',
     'Rеd' /* Cyrillic e */, 'Ｒｅｄ‮', 'R\u200bed', 'Z e b u l o n', 'z.e.b.u.l.o.n', 'ZEBULON', 'zebulon', 'Zebu_lon', 'desktop qwerty7', 'C:\\Users\\x', '/home/x/y', 'a@b', '<b>x</b>'];
   for (const v of refused) assert.equal(text(v), 'Red', 'should be refused: ' + JSON.stringify(v));
   for (const ok of ['Windows', 'macOS', 'Overmind', 'Reno NV', 'Washington D.C.', 'Zürich', 'Strike drone sqn mk33', 'Zebulonia', 'cost 2.58', 'Cyber 7-1']) assert.equal(text(ok), ok, 'should pass: ' + ok);
@@ -159,13 +159,13 @@ test('M2: AI-written design names are reduced to plain alphanumerics or replaced
   const line = (name) => 'RED engineers field ' + name + ' (drone, 0.9 t, 397.2 km/h, cost 2.58)';
   const logOf = (...ls) => A.toPublic({ type: 'frame', frame: { turn: 1, owner: '', log: ls } }, {}).frame.log;
   assert.deepEqual(logOf(line('Strike drone sqn mk33')), [line('Strike drone sqn mk33')], 'normal names come out unchanged');
-  assert.deepEqual(logOf(line('Evil.name 100.84.1.2')), [line('Design')]);
+  assert.deepEqual(logOf(line('Evil.name 192.168.84.2')), [line('Design')]);
   assert.deepEqual(logOf(line('desktop-qwerty7')), [line('Design')]);
   assert.deepEqual(logOf(line('go to http://evil.example now')), [line('Design')]);
   assert.deepEqual(logOf(line('Mk-7 (alpha) <x>')), [line('Mk 7 alpha x')], 'punctuation is stripped, letters and digits kept');
   assert.deepEqual(logOf(line('ＦＵＬＬＷＩＤＴＨ')), [line('FULLWIDTH')]);
   assert.deepEqual(logOf('RED engineers field anything at all'), [], 'a design line that does not fit the template is dropped');
-  assert.deepEqual(logOf('RED engineers field x (drone, 0.9 t, 397.2 km/h, cost 2.58) and 100.84.1.2'), []);
+  assert.deepEqual(logOf('RED engineers field x (drone, 0.9 t, 397.2 km/h, cost 2.58) and 192.168.84.2'), []);
   assert.deepEqual(logOf('RED army seizes Reno NV'), ['RED army seizes Reno NV']);
   const ev = A.toPublic({ type: 'frame', frame: { turn: 1, owner: '', events: [{ k: 'design', side: 'red', id: 'x1', role: 'drone', name: '<script>alert(1)<\/script>', t: 900, kmh: 300, cost: 2, hp: 8, atk: 4 }] } }, {}).frame.events[0];
   assert.equal(ev.name, 'script alert 1 script');
@@ -219,4 +219,21 @@ test('L5: when the relay answers needHello the publisher sends a fresh map snaps
   assert.deepEqual(bodies.map((b) => b.type), ['hello', 'frame', 'hello']);
   assert.equal(bodies[2].resync, true); assert.ok(bodies[2].frames.length <= 2, 'the snapshot is small: map + 2 frames');
   await p.stop();
+});
+
+// ---- R3: numbers cannot smuggle an integer IPv4 ----
+test('R3: integer-IPv4-sized numbers are clamped in the rebuilt message and rejected by the tree scan', () => {
+  const IP = 1683351328; // 10 digits
+  assert.equal(A.scanTree({ type: 'frame', frame: { turn: IP } }), 'big number');
+  assert.equal(A.scanTree({ a: { b: [1, 2, -IP] } }), 'big number');
+  assert.equal(A.scanTree({ a: 99999999 }), null, '8 digits is fine');
+  const hello = { type: 'hello', meta: { matchId: 'm1', seed: IP }, map: { kind: 'warfront', W: 4, H: 1, seed: IP, terrain: 'pppp', params: { seed: IP, size: IP } }, frames: [] };
+  const h = A.toPublic(hello, {});
+  assert.equal(h.meta.seed, 99999999); assert.equal(h.map.seed, 99999999); assert.equal(h.map.params.seed, 99999999); assert.equal(h.map.params.size, 1e6);
+  const fr = { type: 'frame', frame: { turn: 3, owner: '1002', events: [{ k: 'battle', from: IP, to: IP, t: IP, id: IP }, { k: 'design', t: IP, kmh: IP, cost: IP }], stats: { red: { credits: IP }, blue: {} } } };
+  const f = A.toPublic(fr, { cells: 4 }).frame;
+  for (const e of f.events) for (const k of ['from', 'to', 't', 'id', 'kmh', 'cost']) if (k in e) assert.ok(e[k] <= 1e7, k + ' clamped: ' + e[k]);
+  assert.equal(f.stats.red.credits, 1e7);
+  assert.doesNotThrow(() => A.serialise(h)); assert.doesNotThrow(() => A.serialise({ type: 'frame', frame: f }));
+  assert.ok(!JSON.stringify(f).includes(String(IP)) && !JSON.stringify(h).includes(String(IP)));
 });

@@ -142,8 +142,14 @@ export default {
     if (url.pathname === '/publish') { // the desktop publisher only; never a browser
       if (req.method !== 'POST') return json(405, { error: 'method' });
       if (origin) { metric(env, 'publish_rejected', 'browser'); return json(403, { error: 'not for browsers' }); }
+      // R1: the token is checked FIRST. Unauthenticated / wrong-token requests are limited per (salted) IP hash, so a flood of bad-token
+      // POSTs can only exhaust that IP's own bucket. The global 'publisher' bucket is spent only by requests that proved the token.
+      if (!(await safeEqual(bearer(req), String(env.RELAY_PUBLISH_TOKEN)))) {
+        const h = await ipHash(req.headers.get('cf-connecting-ip'), env);
+        if (!(await edgeAllowed(env, 'PUBLISH_LIMITER', 'bad:' + h))) { metric(env, 'publish_rejected', 'edge_rate_unauth', 0, 0, h); return json(429, { error: 'slow down' }, { 'retry-after': '5' }); }
+        metric(env, 'publish_rejected', 'auth', 0, 0, h); return json(401, { error: 'unauthorized' });
+      }
       if (!(await edgeAllowed(env, 'PUBLISH_LIMITER', 'publisher'))) { metric(env, 'publish_rejected', 'edge_rate'); return json(429, { error: 'slow down' }, { 'retry-after': '5' }); }
-      if (!(await safeEqual(bearer(req), String(env.RELAY_PUBLISH_TOKEN)))) { metric(env, 'publish_rejected', 'auth'); return json(401, { error: 'unauthorized' }); }
       if (!feedOn(env)) { metric(env, 'publish_rejected', 'disabled'); return json(503, { error: 'feed off' }); }
       if (!/^application\/json\b/i.test(req.headers.get('content-type') || '')) return json(415, { error: 'json only' });
       const text = await readLimited(req, cfg(env, 'MAX_PUBLISH_BYTES'));
