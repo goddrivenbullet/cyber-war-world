@@ -7,6 +7,75 @@
     gold: '#E2B15A', goldDim: '#8C6A2E', danger: '#FF5D4A', good: '#7DCEA0', red: '#FF6B4A', blue: '#3DDCFF', shot: '#FFC857',
   };
   const LAND = { p: ['#2C6B44', '#34784E', '#275E3C'], f: ['#275E3C', '#235536', '#2C6B44'], m: ['#3E5A4A', '#46624F', '#3A5444'], d: ['#8C7A4E', '#7F6F47', '#958353'], u: ['#173049', '#173049', '#173049'] };
+  // ---- region colours: every state / sector / landmass gets its own muted hue so neighbours never match ----
+  // Hues avoid the team colours (red #FF6B4A is ~10deg, cyan #3DDCFF is ~190deg) and stay dark and desaturated so the
+  // red / blue ownership tint and the unit glyphs read clearly on top. Terrain only shifts lightness/saturation.
+  const REGION_HUES = [48, 88, 132, 162, 226, 256, 288, 210]; // ochre, olive, green, jade, indigo, violet, purple, slate
+  const REGION_SAT = [32, 30, 28, 26, 32, 28, 24, 14];
+  const TERRAIN_TUNE = { p: [0, 0], f: [-7, 4], m: [3, -14], d: [8, 2], u: [-8, -10] }; // [lightness, saturation] offsets
+  const regionCache = new WeakMap();
+  const hexNeighbours = (map, t) => {
+    const q = t % map.W, r = (t / map.W) | 0, out = [];
+    for (const [dq, dr] of (r & 1 ? DIR_ODD : DIR_EVEN)) { const nq = q + dq, nr = r + dr; if (nq >= 0 && nq < map.W && nr >= 0 && nr < map.H) out.push(nr * map.W + nq); }
+    return out;
+  };
+  // Region adjacency: "hard" = regions sharing an edge, "soft" = regions separated by at most one hex of sea (they read as neighbours).
+  function regionGraph(map) {
+    const n = map.regionNames ? map.regionNames.length : 0; let max = n - 1;
+    for (let t = 0; t < map.region.length; t++) if (map.region[t] > max) max = map.region[t];
+    const hard = Array.from({ length: max + 1 }, () => new Set()), soft = Array.from({ length: max + 1 }, () => new Set());
+    for (let t = 0; t < map.region.length; t++) {
+      const a = map.region[t]; if (a < 0) continue;
+      for (const u of hexNeighbours(map, t)) {
+        const b = map.region[u];
+        if (b >= 0) { if (b !== a) { hard[a].add(b); hard[b].add(a); } continue; }
+        for (const w of hexNeighbours(map, u)) { const c = map.region[w]; if (c >= 0 && c !== a) { soft[a].add(c); soft[c].add(a); } }
+      }
+    }
+    return { hard, soft, count: max + 1 };
+  }
+  const hueGap = (i, j) => { const d = Math.abs(REGION_HUES[i] - REGION_HUES[j]); return Math.min(d, 360 - d); };
+  // DSATUR-style greedy colouring: most constrained region first; each picks the palette slot that has no hard-neighbour clash,
+  // avoids soft neighbours, prefers a hue far from its neighbours' hues and a slot used least so far.
+  function colourRegions(map) {
+    const g = regionGraph(map), col = new Array(g.count).fill(-1), used = new Array(REGION_HUES.length).fill(0);
+    const size = new Array(g.count).fill(0); for (const r of map.region) if (r >= 0) size[r]++;
+    const todo = []; for (let i = 0; i < g.count; i++) if (size[i]) todo.push(i);
+    while (todo.length) {
+      let bi = 0, bs = -1;
+      todo.forEach((r, k) => {
+        const sat = new Set(); for (const nb of g.hard[r]) if (col[nb] >= 0) sat.add(col[nb]);
+        const score = sat.size * 1000 + g.hard[r].size * 10 + g.soft[r].size + r * 1e-6;
+        if (score > bs) { bs = score; bi = k; }
+      });
+      const r = todo.splice(bi, 1)[0]; let best = 0, bc = Infinity;
+      for (let c = 0; c < REGION_HUES.length; c++) {
+        let cost = used[c] * 0.5;
+        for (const nb of g.hard[r]) if (col[nb] >= 0) cost += col[nb] === c ? 100000 : (hueGap(c, col[nb]) < 45 ? 40 : 0);
+        for (const nb of g.soft[r]) if (col[nb] >= 0) cost += col[nb] === c ? 800 : (hueGap(c, col[nb]) < 45 ? 8 : 0);
+        cost += ((c * 7 + r * 13) % 8) * 0.01; // deterministic tie-break so neighbouring maps do not all start on the same hue
+        if (cost < bc) { bc = cost; best = c; }
+      }
+      col[r] = best; used[best]++;
+    }
+    return col;
+  }
+  // per-map palette: tileFill[t] = three hsl() strings (texture variants), cached with the colouring
+  function regionPalette(map) {
+    let p = regionCache.get(map); if (p) return p;
+    const col = colourRegions(map), fills = new Map();
+    p = { col, fill(t) {
+      const reg = map.region[t], ter = map.terrain[t], key = reg + ter; let e = fills.get(key);
+      if (!e) {
+        const c = reg >= 0 && col[reg] >= 0 ? col[reg] : -1, tune = TERRAIN_TUNE[ter] || [0, 0];
+        if (c < 0) e = LAND[ter] || LAND.p;
+        else { const h = REGION_HUES[c], sat = Math.max(6, REGION_SAT[c] + tune[1]), l = 29 + tune[0]; e = [-2.2, 0, 2.2].map((d) => 'hsl(' + h + ',' + sat + '%,' + (l + d) + '%)'); }
+        fills.set(key, e);
+      }
+      return e;
+    } };
+    regionCache.set(map, p); return p;
+  }
   const TEAM = [null, C.red, C.blue];
   const SQ3 = Math.sqrt(3);
   const DIR_EVEN = [[1, 0], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]];
@@ -90,16 +159,16 @@
 
   function buildBase(ctx, map, L, opts, vis) {
     ctx.fillStyle = C.bg; ctx.fillRect(vis.x0, vis.y0, vis.x1 - vis.x0, vis.y1 - vis.y0);
-    const pad = L.unit;
+    const pad = L.unit, pal = regionPalette(map);
     for (let t = 0; t < map.W * map.H; t++) {
       const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue;
       const ter = map.terrain[t];
       if (ter === '.') { hexPath(ctx, x, y, L.R * 0.96); ctx.fillStyle = (t * 7) % 5 ? '#0A1824' : '#0C1C2A'; ctx.fill(); continue; }
-      hexPath(ctx, x, y, L.R + 0.4); ctx.fillStyle = LAND[ter][(t * 3 + ((t / map.W) | 0)) % 3]; ctx.fill();
+      hexPath(ctx, x, y, L.R + 0.4); ctx.fillStyle = pal.fill(t)[(t * 3 + ((t / map.W) | 0)) % 3]; ctx.fill();
       if (ter === 'm' && L.R > 4) { ctx.beginPath(); ctx.moveTo(x - L.R * 0.45, y + L.R * 0.3); ctx.lineTo(x, y - L.R * 0.4); ctx.lineTo(x + L.R * 0.45, y + L.R * 0.3); ctx.strokeStyle = 'rgba(231,238,246,0.25)'; ctx.lineWidth = 1; ctx.stroke(); }
     }
     // state / sector borders
-    ctx.strokeStyle = 'rgba(7,16,24,0.55)'; ctx.lineWidth = Math.max(1, L.R * 0.14);
+    ctx.strokeStyle = 'rgba(7,16,24,0.8)'; ctx.lineWidth = Math.max(1.2, L.R * 0.18);
     ctx.beginPath();
     for (let t = 0; t < map.W * map.H; t++) {
       if (map.region[t] < 0) continue;
@@ -127,7 +196,7 @@
     for (let t = 0; t < f.owner.length; t++) {
       const o = +f.owner[t]; if (!o || map.terrain[t] === '.') continue;
       const [x, y] = tileXY(map, L, t); if (!inVis(vis, x, y, pad)) continue;
-      hexPath(ctx, x, y, L.R * 0.98); ctx.fillStyle = o === 1 ? 'rgba(255,107,74,0.34)' : 'rgba(61,220,255,0.28)'; ctx.fill();
+      hexPath(ctx, x, y, L.R * 0.98); ctx.fillStyle = o === 1 ? 'rgba(255,107,74,0.40)' : 'rgba(61,220,255,0.34)'; ctx.fill();
     }
     // warfront: the centre wall while it is closed (build phase)
     if (f.wall && map.wall) {
@@ -249,5 +318,5 @@
     for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, rr = k % 2 ? r * 0.45 : r; ctx[k ? 'lineTo' : 'moveTo'](x + rr * Math.cos(a), y + rr * Math.sin(a)); }
     ctx.closePath(); ctx.fill(); ctx.restore();
   }
-  G.CWRender = { C, draw, layout, tileXY, hexPath, pick, glyph, arc, ring, boom, TEAM };
+  G.CWRender = { C, draw, regionPalette, REGION_HUES, layout, tileXY, hexPath, pick, glyph, arc, ring, boom, TEAM };
 })(typeof window !== 'undefined' ? window : globalThis);
