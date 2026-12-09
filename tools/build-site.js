@@ -6,7 +6,7 @@
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const ROOT = path.join(__dirname, '..'), OUT = path.resolve(ROOT, process.env.SITE_OUT || 'site-out'), PUB = path.join(ROOT, 'viewer/public');
 const ASSETS_ONLY = process.argv.includes('--assets-only');
-const SITE_VERSION = process.env.SITE_VERSION || '6';
+const SITE_VERSION = process.env.SITE_VERSION || '7';
 fs.mkdirSync(OUT, { recursive: true });
 if (!ASSETS_ONLY) {
   fs.rmSync(path.join(OUT, 'matches'), { recursive: true, force: true });

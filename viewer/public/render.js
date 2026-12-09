@@ -111,6 +111,10 @@
   const SQUAD = [[12, 4.8], [7.6, 12], [16.4, 12], [3.8, 19.2], [20.2, 19.2]];
   function glyph(ctx, type, x, y, size, color, depth) {
     const s = size / 24; ctx.save(); ctx.translate(x - 12 * s, y - 12 * s); ctx.scale(s, s);
+    const m = ctx.getTransform ? ctx.getTransform() : null;
+    const k = m ? Math.hypot(m.a, m.b) || 1 : s; // device pixels per glyph unit
+    const glyphPx = 24 * k; // glyph size on screen, in device pixels
+    if (glyphPx < 30) depth = Math.min(depth, 1); // phone-size glyphs: drop the fine fractal holes, which only turn into dark specks
     ctx.beginPath();
     if (type === 'inf') for (const [cx, cy] of SQUAD) sierp(ctx, cx, cy - 3.2 - 1, cx + 3.9, cy + 3.2, cx - 3.9, cy + 3.2, depth);
     else if (type === 'armor') { carpet(ctx, 3, 8, 15, Math.min(depth, 2)); ctx.rect(17, 11.5, 6, 2.6); }
@@ -122,8 +126,13 @@
     else if (type === 'fort') { ctx.moveTo(3, 21); ctx.lineTo(3, 9); ctx.lineTo(12, 3); ctx.lineTo(21, 9); ctx.lineTo(21, 21); ctx.closePath(); }
     else if (type === 'cyber') { ctx.arc(12, 12, 4, 0, Math.PI * 2); ctx.moveTo(22, 12); ctx.arc(12, 12, 10, 0, Math.PI * 2); }
     else sierp(ctx, 12, 3, 21, 20, 3, 20, depth);
+    // Edge sized in screen pixels. A same-colour (team) halo around the shape makes small glyphs read as solid
+    // red / cyan. The old ~1 px dark edge was centred on the path and,
+    // at phone size (glyph ~10 px), covered the fill and the fractal holes, so units looked black.
+    ctx.lineJoin = 'round';
+    const haloPx = Math.min(1.3, Math.max(0.7, glyphPx * 0.06));
+    ctx.lineWidth = (2 * haloPx) / k; ctx.strokeStyle = color; ctx.stroke();
     ctx.fillStyle = color; ctx.fill('evenodd');
-    ctx.lineWidth = 1.1 / Math.max(0.6, s * 0.6); ctx.strokeStyle = 'rgba(7,16,24,0.9)'; ctx.stroke();
     ctx.restore();
   }
 
