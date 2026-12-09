@@ -1,0 +1,573 @@
+{
+ "meta": {
+  "when": "2026-12-09T05:06:16.153Z",
+  "stamp": "2026-12-09T05-06-16-153Z",
+  "batch": 1,
+  "ms": 652567,
+  "seedsFrom": 1,
+  "games": 98
+ },
+ "report": {
+  "games": 98,
+  "finished": 98,
+  "crashes": [],
+  "timeouts": [],
+  "violations": {},
+  "ceiling": [],
+  "stuck": {
+   "games": 88,
+   "units": 1126,
+   "duringBuild": 1000,
+   "duringBattle": 126,
+   "examples": [
+    {
+     "seed": 2,
+     "size": "50x50",
+     "red": "armored-blitz",
+     "blue": "cyber-blitz",
+     "units": [
+      {
+       "id": 74,
+       "d": "armor",
+       "side": "red",
+       "t": 1821,
+       "to": 1922,
+       "turn": 34,
+       "wall": true
+      },
+      {
+       "id": 119,
+       "d": "ew",
+       "side": "blue",
+       "t": 1878,
+       "to": 2029,
+       "turn": 34,
+       "wall": true
+      },
+      {
+       "id": 149,
+       "d": "armor",
+       "side": "blue",
+       "t": 2031,
+       "to": 2028,
+       "turn": 35,
+       "wall": true
+      }
+     ],
+     "replay": "node tools/beta.js --replay 2 50x50 armored-blitz cyber-blitz"
+    },
+    {
+     "seed": 3,
+     "size": "50x50",
+     "red": "artillery-fortress",
+     "blue": "missile-barrage",
+     "units": [
+      {
+       "id": 70,
+       "d": "ifv",
+       "side": "blue",
+       "t": 1182,
+       "to": 1131,
+       "turn": 31,
+       "wall": true
+      },
+      {
+       "id": 57,
+       "d": "sam",
+       "side": "red",
+       "t": 2266,
+       "to": 2318,
+       "turn": 32,
+       "wall": true
+      },
+      {
+       "id": 74,
+       "d": "inf",
+       "side": "red",
+       "t": 417,
+       "to": 318,
+       "turn": 33,
+       "wall": true
+      }
+     ],
+     "replay": "node tools/beta.js --replay 3 50x50 artillery-fortress missile-barrage"
+    },
+    {
+     "seed": 5,
+     "size": "80x80",
+     "red": "air-dominance",
+     "blue": "combined-arms",
+     "units": [
+      {
+       "id": 53,
+       "d": "spg",
+       "side": "blue",
+       "t": 5963,
+       "to": 6202,
+       "turn": 36,
+       "wall": true
+      },
+      {
+       "id": 75,
+       "d": "armor",
+       "side": "blue",
+       "t": 5961,
+       "to": 6201,
+       "turn": 37,
+       "wall": true
+      },
+      {
+       "id": 141,
+       "d": "armor",
+       "side": "blue",
+       "t": 6042,
+       "to": 3002,
+       "turn": 37,
+       "wall": true
+      }
+     ],
+     "replay": "node tools/beta.js --replay 5 80x80 air-dominance combined-arms"
+    },
+    {
+     "seed": 8,
+     "size": "50x50",
+     "red": "cyber-blitz",
+     "blue": "armored-blitz",
+     "units": [
+      {
+       "id": 141,
+       "d": "armor",
+       "side": "red",
+       "t": 468,
+       "to": 471,
+       "turn": 35,
+       "wall": true
+      },
+      {
+       "id": 145,
+       "d": "ifv",
+       "side": "red",
+       "t": 820,
+       "to": 721,
+       "turn": 36,
+       "wall": true
+      },
+      {
+       "id": 173,
+       "d": "armor",
+       "side": "blue",
+       "t": 579,
+       "to": 927,
+       "turn": 36,
+       "wall": true
+      }
+     ],
+     "replay": "node tools/beta.js --replay 8 50x50 cyber-blitz armored-blitz"
+    },
+    {
+     "seed": 13,
+     "size": "24x24",
+     "red": "artillery-fortress",
+     "blue": "drone-swarm",
+     "units": [
+      {
+       "id": 96,
+       "d": "ew",
+       "side": "blue",
+       "t": 209,
+       "to": 160,
+       "turn": 37,
+       "wall": true
+      },
+      {
+       "id": 90,
+       "d": "inf",
+       "side": "red",
+       "t": 124,
+       "to": 54,
+       "turn": 40,
+       "wall": true
+      },
+      {
+       "id": 111,
+       "d": "laser",
+       "side": "red",
+       "t": 388,
+       "to": 317,
+       "turn": 40,
+       "wall": true
+      }
+     ],
+     "replay": "node tools/beta.js --replay 13 24x24 artillery-fortress drone-swarm"
+    }
+   ]
+  },
+  "reasons": {
+   "elimination": 98
+  },
+  "redWin": 51,
+  "battleTurns": {
+   "median": 55,
+   "p95": 197,
+   "max": 318,
+   "under5": 0
+  },
+  "breakerDecided": 30.6,
+  "capHit": 29.6,
+  "planWin": {
+   "armored-blitz": {
+    "win": 95.8,
+    "n": 24
+   },
+   "cyber-blitz": {
+    "win": 37.5,
+    "n": 24
+   },
+   "artillery-fortress": {
+    "win": 79.2,
+    "n": 24
+   },
+   "missile-barrage": {
+    "win": 66.7,
+    "n": 24
+   },
+   "air-dominance": {
+    "win": 0,
+    "n": 24
+   },
+   "combined-arms": {
+    "win": 54.2,
+    "n": 24
+   },
+   "drone-swarm": {
+    "win": 16.7,
+    "n": 24
+   }
+  },
+  "matrix": {
+   "armored-blitz": {
+    "cyber-blitz": {
+     "win": 100,
+     "n": 4
+    },
+    "artillery-fortress": {
+     "win": 75,
+     "n": 4
+    },
+    "combined-arms": {
+     "win": 100,
+     "n": 4
+    },
+    "missile-barrage": {
+     "win": 100,
+     "n": 4
+    },
+    "air-dominance": {
+     "win": 100,
+     "n": 4
+    },
+    "drone-swarm": {
+     "win": 100,
+     "n": 4
+    }
+   },
+   "cyber-blitz": {
+    "armored-blitz": {
+     "win": 0,
+     "n": 4
+    },
+    "missile-barrage": {
+     "win": 0,
+     "n": 4
+    },
+    "artillery-fortress": {
+     "win": 0,
+     "n": 4
+    },
+    "combined-arms": {
+     "win": 25,
+     "n": 4
+    },
+    "air-dominance": {
+     "win": 100,
+     "n": 4
+    },
+    "drone-swarm": {
+     "win": 100,
+     "n": 4
+    }
+   },
+   "artillery-fortress": {
+    "missile-barrage": {
+     "win": 50,
+     "n": 4
+    },
+    "air-dominance": {
+     "win": 100,
+     "n": 4
+    },
+    "armored-blitz": {
+     "win": 25,
+     "n": 4
+    },
+    "drone-swarm": {
+     "win": 100,
+     "n": 4
+    },
+    "cyber-blitz": {
+     "win": 100,
+     "n": 4
+    },
+    "combined-arms": {
+     "win": 100,
+     "n": 4
+    }
+   },
+   "missile-barrage": {
+    "artillery-fortress": {
+     "win": 50,
+     "n": 4
+    },
+    "drone-swarm": {
+     "win": 100,
+     "n": 4
+    },
+    "combined-arms": {
+     "win": 50,
+     "n": 4
+    },
+    "armored-blitz": {
+     "win": 0,
+     "n": 4
+    },
+    "cyber-blitz": {
+     "win": 100,
+     "n": 4
+    },
+    "air-dominance": {
+     "win": 100,
+     "n": 4
+    }
+   },
+   "air-dominance": {
+    "artillery-fortress": {
+     "win": 0,
+     "n": 4
+    },
+    "combined-arms": {
+     "win": 0,
+     "n": 4
+    },
+    "drone-swarm": {
+     "win": 0,
+     "n": 4
+    },
+    "armored-blitz": {
+     "win": 0,
+     "n": 4
+    },
+    "missile-barrage": {
+     "win": 0,
+     "n": 4
+    },
+    "cyber-blitz": {
+     "win": 0,
+     "n": 4
+    }
+   },
+   "combined-arms": {
+    "air-dominance": {
+     "win": 100,
+     "n": 4
+    },
+    "missile-barrage": {
+     "win": 50,
+     "n": 4
+    },
+    "armored-blitz": {
+     "win": 0,
+     "n": 4
+    },
+    "cyber-blitz": {
+     "win": 75,
+     "n": 4
+    },
+    "drone-swarm": {
+     "win": 100,
+     "n": 4
+    },
+    "artillery-fortress": {
+     "win": 0,
+     "n": 4
+    }
+   },
+   "drone-swarm": {
+    "missile-barrage": {
+     "win": 0,
+     "n": 4
+    },
+    "air-dominance": {
+     "win": 100,
+     "n": 4
+    },
+    "artillery-fortress": {
+     "win": 0,
+     "n": 4
+    },
+    "combined-arms": {
+     "win": 0,
+     "n": 4
+    },
+    "armored-blitz": {
+     "win": 0,
+     "n": 4
+    },
+    "cyber-blitz": {
+     "win": 0,
+     "n": 4
+    }
+   }
+  },
+  "mostBuilt": [
+   {
+    "design": "ifv",
+    "total": 14756,
+    "share": 17.8
+   },
+   {
+    "design": "sam",
+    "total": 10761,
+    "share": 13
+   },
+   {
+    "design": "drone",
+    "total": 8198,
+    "share": 9.9
+   },
+   {
+    "design": "mlrs",
+    "total": 7458,
+    "share": 9
+   },
+   {
+    "design": "jet",
+    "total": 6602,
+    "share": 8
+   },
+   {
+    "design": "ew",
+    "total": 6036,
+    "share": 7.3
+   },
+   {
+    "design": "spg",
+    "total": 5795,
+    "share": 7
+   },
+   {
+    "design": "armor",
+    "total": 5739,
+    "share": 6.9
+   },
+   {
+    "design": "heli",
+    "total": 3868,
+    "share": 4.7
+   },
+   {
+    "design": "laser",
+    "total": 3597,
+    "share": 4.3
+   },
+   {
+    "design": "ssm",
+    "total": 3035,
+    "share": 3.7
+   },
+   {
+    "design": "loiter",
+    "total": 2656,
+    "share": 3.2
+   },
+   {
+    "design": "inf",
+    "total": 2055,
+    "share": 2.5
+   },
+   {
+    "design": "sat",
+    "total": 1433,
+    "share": 1.7
+   },
+   {
+    "design": "cyber",
+    "total": 1055,
+    "share": 1.3
+   }
+  ],
+  "sitesPerSide": {
+   "datacenters": 3.71,
+   "sites": 21.88
+  },
+  "turnTiming": {
+   "24x24": {
+    "games": 17,
+    "avgMs": 14.24,
+    "p95Ms": 80.61,
+    "maxMs": 231.9,
+    "avgTurns": 62,
+    "avgGameS": 0.9
+   },
+   "50x50": {
+    "games": 49,
+    "avgMs": 30.56,
+    "p95Ms": 117.63,
+    "maxMs": 492.5,
+    "avgTurns": 97,
+    "avgGameS": 3
+   },
+   "80x80": {
+    "games": 16,
+    "avgMs": 52.95,
+    "p95Ms": 166.35,
+    "maxMs": 688.4,
+    "avgTurns": 153,
+    "avgGameS": 8.2
+   },
+   "120x120": {
+    "games": 16,
+    "avgMs": 103.73,
+    "p95Ms": 289.14,
+    "maxMs": 2071.8,
+    "avgTurns": 198,
+    "avgGameS": 22.4
+   }
+  },
+  "exploits": [
+   {
+    "kind": "dominant war plan",
+    "detail": "armored-blitz wins 95.8% of 24 games"
+   },
+   {
+    "kind": "dominant war plan",
+    "detail": "artillery-fortress wins 79.2% of 24 games"
+   },
+   {
+    "kind": "dominant war plan",
+    "detail": "missile-barrage wins 66.7% of 24 games"
+   },
+   {
+    "kind": "dead war plan",
+    "detail": "air-dominance wins only 0%"
+   },
+   {
+    "kind": "dead war plan",
+    "detail": "drone-swarm wins only 16.7%"
+   },
+   {
+    "kind": "stall-prone",
+    "detail": "30.6% of games needed the stalemate-breaker"
+   }
+  ]
+ }
+}
