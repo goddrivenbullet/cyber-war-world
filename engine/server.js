@@ -126,7 +126,13 @@ function send(res, code, obj, type = 'application/json') {
   res.writeHead(code, { 'content-type': type, 'access-control-allow-origin': '*' });
   res.end(typeof obj === 'string' ? obj : JSON.stringify(obj));
 }
+// Optional private-network hardening (off by default, so the sealed docker arena is unchanged):
+//   HOST=<ip>       bind only that interface (e.g. a Tailscale 100.x address) instead of every interface
+//   ALLOW_IPS=a,b   answer only these peer addresses (IPv4, ::ffff: prefix ignored); every other peer is dropped
+const ALLOW = (process.env.ALLOW_IPS || '').split(',').map((x) => x.trim()).filter(Boolean);
+const peerOk = (sock) => !ALLOW.length || ALLOW.includes(String(sock.remoteAddress || '').replace(/^::ffff:/, ''));
 const server = http.createServer(async (req, res) => {
+  if (!peerOk(req.socket)) return req.socket.destroy();
   const u = new URL(req.url, 'http://x'), side = u.searchParams.get('side');
   try {
     if (u.pathname === '/api/health') return send(res, 200, { ok: true, match: M && meta(), clients: clients.size });
@@ -166,9 +172,9 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { send(res, 500, { error: String(e) }); }
 });
 server.on('upgrade', (req, socket) => {
-  if (!req.url.startsWith('/ws')) return socket.destroy();
+  if (!peerOk(socket) || !req.url.startsWith('/ws')) return socket.destroy();
   const c = WS.accept(req, socket); if (!c) return;
   clients.add(c); if (M) c.send(JSON.stringify(hello()));
 });
-server.listen(PORT, () => log(`engine listening on :${PORT}`));
+server.listen(PORT, process.env.HOST || undefined, () => log(`engine listening on ${process.env.HOST || '*'}:${PORT}${ALLOW.length ? ' (peers allowed: ' + ALLOW.join(',') + ')' : ''}`));
 run().catch((e) => { console.error(e); process.exit(1); });
