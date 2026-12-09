@@ -461,7 +461,7 @@ function resolveTurn(st, map, orders) {
       if (rd.length >= RULES.maxProjects) break;
       const sp = DZ.stats(r.spec); if (!sp) continue;
       const price = DZ.rdCost(sp); if (side.credits < price) continue;
-      side.credits -= price; rd.push({ spec: r.spec, name: String(r.spec.name || r.name || 'design').slice(0, 32), left: sp.rdTurns, parent: r.parent || null, origin: r.origin || 'commander' });
+      side.credits -= price; rd.push({ spec: r.spec, name: publicName(r.spec.name || r.name), left: sp.rdTurns, parent: r.parent || null, origin: r.origin || 'commander' });
     }
     for (const p of rd) p.left--;
     for (const p of rd.filter((x) => x.left <= 0)) {
@@ -639,6 +639,13 @@ function frame(st, map) {
   return { turn: st.turn, owner: st.owner.join(''), units: st.units.map((u) => [u.id, u.side === 'red' ? 1 : 2, u.type, u.t, Math.round(u.hp * 10) / 10, u.d]),
     dcs: st.dcs.map((d) => [d.owner, d.fw, d.fwMax, d.ids, d.blackout]), stats: stats(st, map), events: st.events, log: st.log, winner: st.winner, reason: st.reason,
     brk: st.brk && st.brk.level ? [st.brk.level, map._prep.zoneC, st.brk.zoneR] : 0, wall: st.wall ? 1 : 0, ...(st.fortify ? { forts: FX.frameRows(st) } : {}) };
+}
+// Design names are commander-written text (AI or human), and the design-fielded line goes into st.log / frame.log, which
+// the public viewer and feeds show. Reduce a name at the source to a safe alphabet ([A-Za-z0-9 _-]), collapse whitespace and cap it,
+// so no markup, control characters, links or long text can ride along. The rules themselves never depend on the name.
+function publicName(v) {
+  const n = String(v == null ? '' : v).replace(/[^A-Za-z0-9 _-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 32).trim();
+  return n || 'design';
 }
 const RX = { halfOf, groundAt, penFactor, spec, unitCap: WF.unitCap, capOf: (map) => wfOf(map).unitCap }; // what shared/fortify.js needs from the rules (no circular require)
 
